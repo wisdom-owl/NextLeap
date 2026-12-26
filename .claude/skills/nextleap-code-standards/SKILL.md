@@ -1,0 +1,80 @@
+---
+name: nextleap-code-standards
+description: Coding standards for the NextLeap job application agent, covering structure, reuse, Python style, errors, tests and privacy. Use whenever writing, changing, refactoring or reviewing any code in this repository, including small fixes, new modules and tests, and when the user asks whether code is clean, reusable, maintainable or follows standards.
+---
+
+# NextLeap code standards
+
+NextLeap grows one small task at a time, so each piece must be easy to reuse and change later.
+It also handles a real person's resume and submits things in their name, so privacy and honest
+errors matter more than cleverness.
+
+## Before writing
+
+Search `nextleap/` for a function that already does the job, and extend it if it nearly fits.
+Two versions of the same logic drift apart and get fixed in only one place.
+
+## Structure
+
+- Give each function one job. If describing it needs "and", consider splitting it.
+- Keep logic apart from the command line and web code. `extract_pdf()` returns text; `main()`
+  handles arguments, files and printing. That is what lets other modules import the logic.
+- Put each outside service (AI provider, job site, email) behind its own module, so replacing
+  one does not touch the rest.
+- Prefix helpers used only inside a module with `_`. Everything else is something others may
+  rely on.
+
+## Reuse
+
+Share code when a second place needs it, not before. Abstractions built for imagined needs
+usually fit the real one badly. For the same reason, leave out options and layers nobody uses.
+
+## Python style
+
+Ruff settles formatting, imports and naming, so don't debate them. Beyond that:
+
+- Add type hints to every function in `nextleap/`, and use `pathlib` for paths.
+- Write a one-line docstring on public functions, and on helpers whose name doesn't say enough.
+- Comment on why, not what. "One URL can be the start of another" helps; "loop over URLs" doesn't.
+- List every package imported directly in `requirements.txt`, with an exact version.
+
+## Errors
+
+- Each module raises its own named error (such as `ExtractionError`) with a message the user can
+  act on: what went wrong and what to do next.
+- Catch only the specific exceptions you expect, and keep the cause with `raise ... from exc`.
+- Never hide a failure or fill a gap with a guess. A wrong answer on a job application is worse
+  than a question to the user.
+
+## Tests
+
+- Cover each behavior and each error the user can see. Test through public functions so that
+  refactoring doesn't break tests.
+- For a bug, write the test first and watch it fail. Otherwise it may not test the bug at all.
+- Use made-up people and generated files. Tests must not call real services, submit
+  applications or send email.
+
+## Privacy
+
+Keep resumes, profile data and API keys out of code, tests, logs, error messages and git.
+Personal files belong in `data/` and keys in `.env`; both are git-ignored.
+
+## Before saying it's done
+
+```bash
+.venv/Scripts/python -m ruff check .
+.venv/Scripts/python -m ruff format --check .
+.venv/Scripts/python -m pytest
+```
+
+Also run the feature itself once. Report what actually happened, including failures and anything
+you skipped. Update the README if how to use the app changed.
+
+## When reviewing
+
+1. Read the code and its tests, then run the checks above.
+2. Reproduce suspected bugs before reporting them, or say clearly that you haven't.
+3. List findings most serious first: bugs and privacy, then structure and reuse, then style.
+   Give the file and line, why it matters, and the fix.
+4. Say what is fine and should stay. Don't invent problems to fill the list.
+5. If asked only for a review, don't change code until the user agrees.
