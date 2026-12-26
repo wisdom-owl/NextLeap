@@ -310,3 +310,28 @@ def test_adding_jobs(client, world):
     names = [item["job"]["company"] for item in view(client)["items"]]
     assert names == ["birch", "cedar"]
     assert add(client, "nowhere").status_code == 422
+
+
+def test_hiding_a_company_removes_its_waiting_forms(client, world):
+    add(client, "acorn", "birch", "cedar")
+    work()
+    answer(client, "60")
+    change(client, "birch", "open")
+    prepare.open_next()
+
+    def hide(name):
+        return client.put("/api/companies/hide", json={"name": name}).json()
+
+    hide("Birch")
+    after = hide("Cedar")
+    # The form that is already open stays, so that its result is recorded.
+    assert [item["job"]["company"] for item in view(client)["items"]] == [
+        "acorn",
+        "birch",
+    ]
+    assert [job["company"] for job in after["jobs"]] == ["acorn"]
+    names = {item["name"] for item in after["hidden_companies"]}
+    assert names == {"Acme", "Birch", "Cedar"}
+    shown = client.put("/api/companies/show", json={"name": "Cedar"}).json()
+    assert "cedar" in {job["company"] for job in shown["jobs"]}
+    assert client.put("/api/companies/hide", json={"name": ""}).status_code == 422

@@ -120,6 +120,19 @@ def _check_jobs(page: Page, report: Report) -> None:
     )
 
 
+def _check_hiding_a_company(page: Page, report: Report) -> None:
+    heading = page.get_by_role("heading", name=re.compile("jobs? suits? you"))
+    before = heading.inner_text()
+    page.get_by_role("button", name=re.compile("^Hide company:")).first.click()
+    page.get_by_text("Hidden companies (2)").click()
+    report.true("company hidden", heading.inner_text() != before, "still there")
+    employer = page.get_by_text("Acme Labs (you work here)")
+    report.same("employer hidden", employer.count(), 1)
+    page.get_by_role("button", name=re.compile("^Show again:")).last.click()
+    page.get_by_text("Hidden companies (1)").wait_for()
+    report.same("company shown again", heading.inner_text(), before)
+
+
 def _read_form(page: Page, number: int) -> str:
     """Read a practice form. Returns the warning, or nothing if the form opened."""
     _open(page, "Apply")
@@ -343,6 +356,7 @@ def main() -> int:
         for check in (
             _check_profile,
             _check_jobs,
+            _check_hiding_a_company,
             _check_applying,
             _check_batch,
             _check_excel,

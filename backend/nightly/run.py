@@ -17,6 +17,7 @@ from backend.batch.store import (
     BatchError,
     add_jobs,
     load_batch,
+    remove_companies,
     status_of,
     suggest_jobs,
     try_failed_again,
@@ -24,7 +25,13 @@ from backend.batch.store import (
 from backend.jobs.collect import CollectError, collect_companies, is_collecting_due
 from backend.jobs.freehire import find_links
 from backend.jobs.links import LinksError
-from backend.jobs.search import JobsError, find_jobs, list_found, load_search
+from backend.jobs.search import (
+    JobsError,
+    find_jobs,
+    hidden_keys,
+    list_found,
+    load_search,
+)
 from backend.nightly.report import (
     Report,
     Run,
@@ -132,6 +139,8 @@ def update_companies(now: datetime) -> None:
 
 
 def _try_again(run: Run, profile: Profile) -> None:
+    # First, so that no form of these is prepared.
+    remove_companies(hidden_keys(load_search(), profile))
     run.retried = try_failed_again(_MOST_TRIES)
 
 
@@ -139,17 +148,16 @@ def _find_new_jobs(run: Run, profile: Profile) -> None:
     """Search, and fill the batch up. Without a search, old jobs may be closed."""
     before = {(job.company, job.id) for job in load_search().jobs}
     find_jobs(profile)
-    run.jobs_found = sum(
-        not job.left_out and (job.company, job.id) not in before
-        for job in load_search().jobs
-    )
     batch, applications = load_batch(), load_applications()
+    jobs = list_found(load_search(), applications, profile)
+    run.jobs_found = sum(
+        not job.left_out and (job.company, job.id) not in before for job in jobs
+    )
     waiting = sum(
         status_of(item, applications)
         in ("waiting", "preparing", "needs_you", "ready", "opening")
         for item in batch.items
     )
-    jobs = list_found(load_search(), applications, profile)
     best = suggest_jobs(jobs, batch, max(0, BATCH_SIZE - waiting))
     add_jobs(best)
     run.added = [Job(**job.model_dump(include=set(Job.model_fields))) for job in best]

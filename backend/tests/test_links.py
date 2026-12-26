@@ -12,6 +12,7 @@ from backend.jobs.links import (
     load_links,
 )
 from backend.jobs.search import FoundJob
+from backend.jobs.search import Search as JobSearch
 from backend.profile.schema import Details, Personal, Profile, Role, Search
 
 NOW = datetime.now(UTC)
@@ -43,7 +44,9 @@ def profile(parsed, monkeypatch, tmp_path):
 
 
 def listed(profile, found=()):
-    jobs = list_links(load_links(), list(found), Applications(), profile)
+    jobs = list_links(
+        load_links(), JobSearch(jobs=list(found)), Applications(), profile
+    )
     return [job.company_name for job in jobs]
 
 
@@ -77,19 +80,19 @@ def test_repeats_appear_once_and_old_jobs_go(profile):
 def test_prefers_the_form_that_nextleap_can_fill(profile):
     add_alert_jobs(
         [
-            alert_job(company="Acme Private Limited"),
-            alert_job("Software Engineer, Data", company="Acme"),
+            alert_job(company="Dale Private Limited"),
+            alert_job("Software Engineer, Data", company="Dale"),
         ]
     )
     found = FoundJob(
-        company="acme",
+        company="dale",
         id="1",
-        company_name="Acme",
+        company_name="Dale",
         title="Software Engineer",
         location="Pune",
         posted=NOW,
     )
-    jobs = list_links(load_links(), [found], Applications(), profile)
+    jobs = list_links(load_links(), JobSearch(jobs=[found]), Applications(), profile)
     assert [job.title for job in jobs] == ["Software Engineer, Data"]
 
 
@@ -137,13 +140,21 @@ def test_hide_and_apply_in_the_app(client):
     assert "Reload the page" in missing.json()["detail"]
 
 
+def test_leaves_out_hidden_companies_and_the_employer(profile):
+    names = ("Acme India", "Birch", "Birch Pvt Ltd", "Cedar")
+    add_alert_jobs([alert_job(company=name) for name in names])
+    search = JobSearch(hidden_companies=["Birch"])
+    jobs = list_links(load_links(), search, Applications(), profile)
+    assert [job.company_name for job in jobs] == ["Cedar"]
+
+
 def test_best_come_first_and_the_search_wins_over_an_alert(profile):
-    add_alert_jobs([alert_job(company="Acme"), alert_job(company="Birch")])
+    add_alert_jobs([alert_job(company="Dale"), alert_job(company="Birch")])
     with change_links() as saved:
         saved.searched = [
-            alert_job(company="Acme", source="Foundit", skills=["Python"]),
+            alert_job(company="Dale", source="Foundit", skills=["Python"]),
             alert_job(company="Cedar", skills=["Python", "SQL"]),
         ]
-    jobs = list_links(load_links(), [], Applications(), profile)
-    assert [job.company_name for job in jobs] == ["Cedar", "Acme", "Birch"]
+    jobs = list_links(load_links(), JobSearch(), Applications(), profile)
+    assert [job.company_name for job in jobs] == ["Cedar", "Dale", "Birch"]
     assert jobs[1].source == "Foundit"

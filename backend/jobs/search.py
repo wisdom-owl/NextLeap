@@ -24,8 +24,9 @@ from backend.jobs.match import (
     wishes_of,
     years_asked,
 )
-from backend.profile.experience import months_worked
+from backend.profile.experience import is_current, months_worked
 from backend.profile.schema import Profile
+from backend.profile.words import company_key
 
 JOBS_PATH = Path("data/jobs.json")
 STARTING_COMPANIES = Path(__file__).with_name("companies.json")
@@ -71,7 +72,17 @@ class Search(BaseModel):
     jobs: list[FoundJob] = []
     # "company/job id"
     hidden: list[str] = []
+    # Names of companies whose jobs the user doesn't want to see.
+    hidden_companies: list[str] = []
+    # Current employers whose jobs the user does want to see.
+    shown_employers: list[str] = []
     added: list[Company] = []
+
+
+class HiddenCompany(BaseModel):
+    name: str
+    # Hidden by NextLeap, because the user works there.
+    is_employer: bool
 
 
 class ListedJob(FoundJob):
@@ -121,9 +132,13 @@ def list_found(
     search: Search, applications: Applications, profile: Profile
 ) -> list[ListedJob]:
     """Return the jobs still to consider, best first."""
+    hidden = hidden_keys(search, profile)
     listed = []
     for job in search.jobs:
-        if f"{job.company}/{job.id}" in search.hidden:
+        if (
+            f"{job.company}/{job.id}" in search.hidden
+            or company_key(job.company_name) in hidden
+        ):
             continue
         try:
             check_same_job(applications, job.company, job.id)
@@ -165,6 +180,37 @@ def show_hidden() -> None:
         saved.hidden = []
 
 
+def list_hidden_companies(search: Search, profile: Profile) -> list[HiddenCompany]:
+    """Return the companies to leave out: the user's employer, and their choices."""
+    shown = {company_key(name) for name in search.shown_employers}
+    found = {}
+    for job in profile.resume.experience:
+        key = company_key(job.company)
+        if is_current(job) and key and key not in shown:
+            found[key] = HiddenCompany(name=job.company, is_employer=True)
+    for name in search.hidden_companies:
+        found.setdefault(company_key(name), HiddenCompany(name=name, is_employer=False))
+    return list(found.values())
+
+
+def hidden_keys(search: Search, profile: Profile) -> set[str]:
+    return {company_key(item.name) for item in list_hidden_companies(search, profile)}
+
+
+def hide_company(name: str) -> None:
+    with change_search() as saved:
+        _forget(saved, name)
+        saved.hidden_companies.append(name)
+
+
+def show_company(name: str, profile: Profile) -> None:
+    """Show a company's jobs again, even if the user works there."""
+    with change_search() as saved:
+        _forget(saved, name)
+        if company_key(name) in hidden_keys(saved, profile):
+            saved.shown_employers.append(name)
+
+
 def look_up_companies(names: list[str], profile: Profile) -> list[CompanyMatch]:
     """Find each company by its name or a job link, for the user to confirm.
 
@@ -198,6 +244,13 @@ def starting_companies() -> list[Company]:
 
 def change_search() -> AbstractContextManager[Search]:
     return change_file(JOBS_PATH, Search, JobsError)
+
+
+def _forget(search: Search, name: str) -> None:
+    """Undo what the user chose for a company before."""
+    key = company_key(name)
+    for names in (search.hidden_companies, search.shown_employers):
+        names[:] = [other for other in names if company_key(other) != key]
 
 
 def _try_list_jobs(company: Company, wishes: Wishes) -> list[Posting] | None:

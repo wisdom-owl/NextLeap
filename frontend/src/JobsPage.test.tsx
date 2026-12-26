@@ -31,6 +31,7 @@ const JOBS: Jobs = {
   suggested: [],
   links: [],
   links_problem: "",
+  hidden_companies: [],
   jobs: [
     job("1", { experience: "2+ years", skills: ["Python", "SQL"] }),
     job("2", { wait: "You planned to wait until 24 Feb 2027." }),
@@ -168,4 +169,27 @@ test("shows errors and keeps the list", async () => {
   await user.click(screen.getByRole("button", { name: "Find jobs" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Could not reach Greenhouse.");
   expect(screen.getByRole("button", { name: "Apply: Job 1 at Acorn" })).toBeTruthy();
+});
+
+test("hides a company, and shows it again", async () => {
+  const user = open();
+  const employer = { name: "Date Ltd", is_employer: true };
+  reply({
+    ...JOBS,
+    jobs: [],
+    hidden_companies: [employer, { name: "Acorn", is_employer: false }],
+  });
+  await user.click(
+    await screen.findByRole("button", { name: "Hide company: Acorn, Job 1" }),
+  );
+  await user.click(await screen.findByText("Hidden companies (2)"));
+  expect(screen.getByText("Date Ltd (you work here)")).toBeTruthy();
+  expect(fetchMock.mock.lastCall?.[0]).toBe("/api/companies/hide");
+  reply(JOBS);
+  await user.click(screen.getByRole("button", { name: "Show again: Acorn" }));
+  expect(fetchMock.mock.lastCall?.[0]).toBe("/api/companies/show");
+  expect(JSON.parse(fetchMock.mock.lastCall![1]!.body as string)).toEqual({
+    name: "Acorn",
+  });
+  await waitFor(() => expect(screen.queryByText(/Hidden companies/)).toBeNull());
 });

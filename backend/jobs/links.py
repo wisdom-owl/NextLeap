@@ -19,16 +19,14 @@ from backend.jobs.match import (
     wishes_of,
     years_asked,
 )
-from backend.jobs.search import FoundJob, rank
+from backend.jobs.search import Search, hidden_keys, rank
 from backend.profile.experience import months_worked
 from backend.profile.schema import Profile
-from backend.profile.words import plain_words
+from backend.profile.words import company_key, plain_words
 
 LINKS_PATH = Path("data/link_jobs.json")
 # An alert doesn't say when a job closes.
 _KEEP = timedelta(days=30)
-# "Acme" and "Acme India Pvt. Ltd." are the same company.
-_NOT_THE_NAME = {"private", "pvt", "limited", "ltd", "llp", "llc", "inc", "india"}
 
 
 class LinksError(Exception):
@@ -57,7 +55,7 @@ class LinkJob(BaseModel):
 
     @property
     def company(self) -> str:
-        return _company_key(self.company_name)
+        return company_key(self.company_name)
 
 
 class Links(BaseModel):
@@ -106,22 +104,24 @@ def suits(job: LinkJob, wishes: Wishes) -> bool:
 
 def list_links(
     saved: Links,
-    found: list[FoundJob],
+    search: Search,
     applications: Applications,
     profile: Profile,
 ) -> list[ListedLink]:
     """Return the jobs that suit the user, best first.
 
-    Leaves out those also in `found`, as NextLeap can fill in the form of these.
+    Leaves out those also in `search`, as NextLeap can fill in the form of these.
     """
     wishes = wishes_of(profile, months_worked(profile.resume.experience, date.today()))
     fillable = {
-        (_company_key(job.company_name), plain_words(job.title)) for job in found
+        (company_key(job.company_name), plain_words(job.title)) for job in search.jobs
     }
+    hidden = hidden_keys(search, profile)
     listed = []
     for job in saved.jobs():
         if (
             job.id in saved.hidden
+            or job.company in hidden
             or (job.company, plain_words(job.title)) in fillable
             or not suits(job, wishes)
         ):
@@ -179,8 +179,3 @@ def record_applied(id: str) -> None:
 
 def change_links() -> AbstractContextManager[Links]:
     return change_file(LINKS_PATH, Links, LinksError)
-
-
-def _company_key(name: str) -> str:
-    words = plain_words(name).split()
-    return "-".join([w for w in words if w not in _NOT_THE_NAME] or words)

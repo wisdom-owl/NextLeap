@@ -6,7 +6,7 @@ from datetime import date
 from typing import Literal
 
 from backend.apply.forms import Question
-from backend.profile.experience import months_worked, parse_month
+from backend.profile.experience import is_current, months_worked
 from backend.profile.schema import Profile
 from backend.profile.words import plain_words
 
@@ -74,8 +74,7 @@ def collect_facts(profile: Profile) -> dict[str, Fact]:
 def is_working(profile: Profile) -> bool:
     """Say whether the latest job on the resume is still going on."""
     jobs = profile.resume.experience
-    now = parse_month("present", 1)
-    return bool(jobs) and parse_month(jobs[0].end, 1) == now
+    return bool(jobs) and is_current(jobs[0])
 
 
 def country_of(place: str) -> str:

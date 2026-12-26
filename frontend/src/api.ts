@@ -245,6 +245,12 @@ export interface LinkJob {
   wait: string;
 }
 
+export interface HiddenCompany {
+  name: string;
+  /** Hidden by NextLeap, because the user works there. */
+  is_employer: boolean;
+}
+
 export interface Jobs {
   searched_at: string | null;
   outdated: boolean;
@@ -255,6 +261,8 @@ export interface Jobs {
   links: LinkJob[];
   /** Why the last search for links failed, or empty. */
   links_problem: string;
+  /** Their jobs are left out. */
+  hidden_companies: HiddenCompany[];
   /** The ones already in the batch, as "company/id". */
   batched: string[];
   /** The best ones for the next batch. */
@@ -376,6 +384,11 @@ export function hideJob({ company, id }: FoundJob): Promise<Jobs> {
 
 export function changeLink({ id }: LinkJob, action: "hide" | "applied"): Promise<Jobs> {
   return request(`/api/jobs/links/${id}/${action}`, { method: "PUT" });
+}
+
+/** Hide all jobs of a company, or show them again. */
+export function changeCompany(name: string, action: "hide" | "show"): Promise<Jobs> {
+  return request(`/api/companies/${action}`, json("PUT", { name }));
 }
 
 export function showHiddenJobs(): Promise<Jobs> {

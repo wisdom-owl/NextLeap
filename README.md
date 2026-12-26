@@ -55,6 +55,11 @@ sites such as Foundit, LinkedIn and Naukri, and from company pages. NextLeap can
 forms: open the job, apply there, and choose **I applied** to keep track of it. Some may have
 closed since. This list covers jobs in India only, and is in `data/link_jobs.json`.
 
+Jobs at your current employer, the one your resume marks as "Present", are left out. **Hide
+company** does the same for any other company, and also removes its forms from your batch unless you
+opened them. Both are listed under **Hidden companies**, where you can show them again. A job link
+that you paste under **Apply** always works.
+
 The best come first: those that mention most of your skills, with newer jobs ahead of older ones.
 Each month since a job was posted counts as one matching skill less.
 

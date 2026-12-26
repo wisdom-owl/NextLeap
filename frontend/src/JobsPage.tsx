@@ -2,12 +2,14 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   addCompanies,
   addToBatch,
+  changeCompany,
   changeLink,
   type Company,
   type CompanyMatch,
   findJobs,
   type FoundJob,
   getJobs,
+  type HiddenCompany,
   hideJob,
   type Jobs,
   type LinkJob,
@@ -155,6 +157,9 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
                     }}
                     onApply={() => onApply(job.url)}
                     onHide={() => void run(() => hideJob(job))}
+                    onHideCompany={() =>
+                      void run(() => changeCompany(job.company_name, "hide"))
+                    }
                   />
                 ))}
               </ul>
@@ -173,11 +178,18 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
           </section>
           {found.jobs.length > suited.length && <LeftOut jobs={found.jobs} />}
           <AddCompanies onAdd={(companies) => run(() => addCompanies(companies))} />
+          {found.hidden_companies.length > 0 && (
+            <HiddenCompanies
+              companies={found.hidden_companies}
+              onShow={(name) => void run(() => changeCompany(name, "show"))}
+            />
+          )}
           {/* Last, as this list can be long. */}
           {found.links.length > 0 && (
             <Links
               jobs={found.links}
               onChange={(job, action) => void run(() => changeLink(job, action))}
+              onHideCompany={(name) => void run(() => changeCompany(name, "hide"))}
             />
           )}
         </>
@@ -197,6 +209,7 @@ function Suited({
   onPick,
   onApply,
   onHide,
+  onHideCompany,
 }: {
   job: FoundJob;
   batched: boolean;
@@ -204,6 +217,7 @@ function Suited({
   onPick: (add: boolean) => void;
   onApply: () => void;
   onHide: () => void;
+  onHideCompany: () => void;
 }) {
   const name = `${job.title} at ${job.company_name}`;
   return (
@@ -231,6 +245,7 @@ function Suited({
           >
             Hide
           </button>
+          <HideCompany name={job.company_name} title={job.title} onHide={onHideCompany} />
         </div>
       </div>
       <p className="meta">
@@ -263,9 +278,11 @@ function Suited({
 function Links({
   jobs,
   onChange,
+  onHideCompany,
 }: {
   jobs: LinkJob[];
   onChange: (job: LinkJob, action: "hide" | "applied") => void;
+  onHideCompany: (name: string) => void;
 }) {
   return (
     <section>
@@ -302,6 +319,11 @@ function Links({
                 >
                   Hide
                 </button>
+                <HideCompany
+                  name={job.company_name}
+                  title={job.title}
+                  onHide={() => onHideCompany(job.company_name)}
+                />
               </div>
             </div>
             <p className="meta">
@@ -317,6 +339,64 @@ function Links({
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function HideCompany({
+  name,
+  title,
+  onHide,
+}: {
+  name: string;
+  title: string;
+  onHide: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="secondary"
+      aria-label={`Hide company: ${name}, ${title}`}
+      onClick={onHide}
+    >
+      Hide company
+    </button>
+  );
+}
+
+function HiddenCompanies({
+  companies,
+  onShow,
+}: {
+  companies: HiddenCompany[];
+  onShow: (name: string) => void;
+}) {
+  return (
+    <section>
+      <details>
+        <summary>Hidden companies ({companies.length})</summary>
+        <p>Their jobs aren't shown here, and NextLeap prepares no forms for them.</p>
+        <ul className="roles">
+          {companies.map(({ name, is_employer }) => (
+            <li key={name}>
+              <div className="role-title">
+                <span>
+                  {name}
+                  {is_employer && " (you work here)"}
+                </span>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={`Show again: ${name}`}
+                  onClick={() => onShow(name)}
+                >
+                  Show again
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </details>
     </section>
   );
 }

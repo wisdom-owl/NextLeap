@@ -40,6 +40,7 @@ from backend.batch.store import (
     give_answers,
     load_batch,
     prepare_again,
+    remove_companies,
     suggest_jobs,
     view_batch,
 )
@@ -56,15 +57,20 @@ from backend.jobs.links import (
 from backend.jobs.search import (
     Company,
     CompanyMatch,
+    HiddenCompany,
     JobsError,
     ListedJob,
     add_companies,
     all_companies,
     find_jobs,
+    hidden_keys,
+    hide_company,
     hide_job,
     list_found,
+    list_hidden_companies,
     load_search,
     look_up_companies,
+    show_company,
     show_hidden,
 )
 from backend.llm.client import LLMError
@@ -164,12 +170,17 @@ class JobsView(BaseModel):
     jobs: list[ListedJob]
     # The user applies for these on the job site.
     links: list[ListedLink]
+    hidden_companies: list[HiddenCompany]
     # Why the last search for links failed, or empty.
     links_problem: str
     # The ones already in the batch, as "company/id".
     batched: list[str]
     # The best ones for the next batch.
     suggested: list[str]
+
+
+class CompanyName(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=200)]
 
 
 class JobKey(BaseModel):
@@ -405,7 +416,8 @@ def get_jobs() -> JobsView:
         unreachable=search.unreachable,
         hidden=len(search.hidden) + len(links.hidden),
         jobs=jobs,
-        links=list_links(links, search.jobs, applications, profile),
+        links=list_links(links, search, applications, profile),
+        hidden_companies=list_hidden_companies(search, profile),
         links_problem=links.problem,
         batched=[f"{item.job.company}/{item.job.id}" for item in batch.items],
         suggested=[
@@ -419,6 +431,7 @@ def search_jobs() -> JobsView:
     profile = _saved_profile()
     find_jobs(profile)
     find_links(profile)
+    remove_companies(hidden_keys(load_search(), profile))
     return get_jobs()
 
 
@@ -441,6 +454,18 @@ def change_link(id: str, action: Literal["hide", "applied"]) -> JobsView:
         hide_link(id)
     else:
         record_applied(id)
+    return get_jobs()
+
+
+@app.put("/api/companies/{action}")
+def change_company(action: Literal["hide", "show"], company: CompanyName) -> JobsView:
+    """Hide all jobs of a company, or show them again."""
+    profile = _saved_profile()
+    if action == "hide":
+        hide_company(company.name)
+        remove_companies(hidden_keys(load_search(), profile))
+    else:
+        show_company(company.name, profile)
     return get_jobs()
 
 

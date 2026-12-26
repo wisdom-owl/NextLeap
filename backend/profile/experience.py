@@ -38,6 +38,11 @@ def months_worked(jobs: list[Experience], today: date) -> int | None:
     return total
 
 
+def is_current(job: Experience) -> bool:
+    """Say whether a job is still going on."""
+    return (job.end or "").strip().lower() in _ONGOING
+
+
 def parse_month(text: str | None, now: int) -> int | None:
     """Return a date as a count of months, or None if it can't be read."""
     text = (text or "").strip().lower()

@@ -237,6 +237,16 @@ def test_the_report_does_not_wait_for_the_companies(night):
     run.update_companies.assert_called_once_with(at(0, 12))
 
 
+def test_prepares_no_form_at_the_current_employer(night, client):
+    profile = load_profile(PROFILE_PATH)
+    # Added before the user started to work there.
+    client.post("/api/batch", json=[{"company": "birch", "id": "1"}])
+    profile.resume.experience[0].company = "Birch Limited"
+    report = run.run_night(profile)
+    assert sorted(names(report.prepared)) == ["acorn", "cedar"]
+    assert "birch" not in {item.job.company for item in load_batch().items}
+
+
 def test_counts_new_jobs(night, monkeypatch):
     def find(profile):
         with search.change_search() as saved:

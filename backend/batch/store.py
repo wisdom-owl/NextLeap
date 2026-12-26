@@ -16,7 +16,7 @@ from backend.apply.session import FormQuestion, PreparedForm
 from backend.apply.sites import SITES
 from backend.files import change_file
 from backend.jobs.search import FoundJob, ListedJob
-from backend.profile.words import plain_words
+from backend.profile.words import company_key, plain_words
 
 BATCH_PATH = Path("data/batch.json")
 # As many forms as the user wants to have ready at once.
@@ -192,6 +192,20 @@ def add_jobs(jobs: Sequence[FoundJob]) -> None:
                 url=SITES[job.site].job_url(job.company, job.id),
             )
             for job in jobs
+        ]
+
+
+def remove_companies(keys: set[str]) -> None:
+    """Remove the jobs of hidden companies whose form the user hasn't opened."""
+    applications = load_applications()
+    with change_batch() as batch:
+        batch.items = [
+            item
+            for item in batch.items
+            if company_key(item.job.company_name) not in keys
+            or item.opened
+            or item.stage == "opening"
+            or applications.find(item.job.company, item.job.id)
         ]
 
 

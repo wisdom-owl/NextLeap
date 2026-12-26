@@ -20,10 +20,13 @@ from backend.jobs.search import (
     add_companies,
     all_companies,
     find_jobs,
+    hide_company,
     hide_job,
     list_found,
+    list_hidden_companies,
     load_search,
     look_up_companies,
+    show_company,
     show_hidden,
 )
 from backend.profile.schema import Details, Personal, Profile, Role, Search
@@ -246,6 +249,37 @@ def test_hidden_and_applied_jobs(boards, profile):
     assert titles[0] not in listed(profile)
     show_hidden()
     assert titles[0] in listed(profile)
+
+
+def test_hidden_companies_and_the_current_employer(boards, profile):
+    boards["acorn"] = boards["birch"] = [("Software Engineer", "Pune", "")]
+    find_jobs(profile)
+    [past] = [job.model_copy(deep=True) for job in profile.resume.experience]
+    past.company, past.end = "Birch", "Jun 2021"
+    profile.resume.experience[0].company = "Acorn India Pvt. Ltd. (Remote)"
+    profile.resume.experience.append(past)
+
+    def shown():
+        jobs = list_found(load_search(), Applications(), profile)
+        return {job.company_name for job in jobs}
+
+    def hidden():
+        found = list_hidden_companies(load_search(), profile)
+        return {(item.name, item.is_employer) for item in found}
+
+    # A company the user has left is shown.
+    employer = profile.resume.experience[0].company
+    assert (shown(), hidden()) == ({"Birch"}, {(employer, True)})
+    hide_company("Birch")
+    hide_company("BIRCH Ltd")
+    assert (shown(), hidden()) == (set(), {(employer, True), ("BIRCH Ltd", False)})
+    # Both stay as the user wants after a new search.
+    show_company("Birch", profile)
+    show_company(employer, profile)
+    find_jobs(profile)
+    assert (shown(), hidden()) == ({"Acorn", "Birch"}, set())
+    hide_company("Acorn")
+    assert shown() == {"Birch"}
 
 
 def test_names_companies_that_cannot_be_reached(boards, profile):
