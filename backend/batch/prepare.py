@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from backend.applications.repeat import RepeatError
 from backend.applications.store import ApplicationsError, load_applications
-from backend.apply.forms import ApplyError
+from backend.apply.forms import ApplyError, TemporaryError
 from backend.apply.session import FormChangedError, open_form, prepare_form
 from backend.batch.store import (
     Batch,
@@ -68,7 +68,7 @@ def prepare_next() -> bool:
         # The user may have removed the job in the meantime.
         if item := _find(batch, item):
             item.form, item.job, item.url = form, form.job, form.url
-            item.stage, item.reason = "prepared", ""
+            item.stage, item.reason, item.tries = "prepared", "", 0
             # When it was started, as the profile may have changed since.
             item.prepared_at = now
             keep_answers(batch, item)
@@ -138,11 +138,11 @@ def _fail(item: Item, error: Exception) -> None:
         _log.error("A job in the batch failed", exc_info=error)
     with change_batch() as batch:
         if found := _find(batch, item):
-            found.stage = "failed"
+            found.stage, found.failed_at = "failed", datetime.now(UTC)
+            is_known = isinstance(error, _EXPECTED)
+            found.is_temporary = isinstance(error, TemporaryError) or not is_known
             found.reason = (
-                str(error)
-                if isinstance(error, _EXPECTED)
-                else "Something went wrong. Try again."
+                str(error) if is_known else "Something went wrong. Try again."
             )
 
 

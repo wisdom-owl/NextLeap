@@ -22,9 +22,6 @@ const REASONS = {
   role: "Other roles",
 };
 
-/** How many jobs are ticked to start with. */
-const FIRST_BATCH = 10;
-
 interface Props {
   visible: boolean;
   onApply: (link: string) => void;
@@ -62,7 +59,7 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
   const batched = found?.batched ?? [];
   const free = suited.filter((job) => !batched.includes(keyOfJob(job)));
   const chosen = free.filter((job) =>
-    (picked ?? suggestBatch(free, batched)).includes(keyOfJob(job)),
+    (picked ?? found?.suggested ?? []).includes(keyOfJob(job)),
   );
 
   async function prepare() {
@@ -158,17 +155,6 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
       )}
     </main>
   );
-}
-
-/** The best jobs, one per company, as a second one would be too soon. */
-function suggestBatch(jobs: FoundJob[], batched: string[]): string[] {
-  const companies = new Set(batched.map((key) => key.split("/")[0]));
-  const best = jobs.filter((job) => {
-    if (job.wait || companies.has(job.company)) return false;
-    companies.add(job.company);
-    return true;
-  });
-  return best.slice(0, FIRST_BATCH).map(keyOfJob);
 }
 
 function keyOfJob({ company, id }: FoundJob): string {

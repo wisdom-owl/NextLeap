@@ -70,6 +70,10 @@ def is_resume(question: Question) -> bool:
     return question.id == "resume" or bool(asks_for_it)
 
 
+class TemporaryError(ApplyError):
+    """A problem that may be gone later, so trying again makes sense."""
+
+
 def closed_job() -> ApplyError:
     return ApplyError("This job isn't open anymore, or the link is incomplete.")
 

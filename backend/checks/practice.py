@@ -12,6 +12,16 @@ from backend.checks.person import ROOT
 
 _PORT = 8099
 _ADDRESS = f"http://127.0.0.1:{_PORT}"
+_REAL = {
+    (module, name): getattr(module, name)
+    for module, name in (
+        (greenhouse, "FORM_URL"),
+        (lever, "PAGES_URL"),
+        (lever, "_API_URL"),
+        (ashby, "PAGES_URL"),
+        (ashby, "_FORM_URL"),
+    )
+}
 TITLES = {
     "1": "Backend Engineer",
     "2": "Senior Backend Developer",
@@ -116,6 +126,12 @@ def start_practice_company() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", _PORT), _PracticeCompany)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     greenhouse.FORM_URL = f"{_ADDRESS}/embed/job_app"
+
+
+def use_real_sites() -> None:
+    """From here on forms are the real ones, which may only be read."""
+    for (module, name), address in _REAL.items():
+        setattr(module, name, address)
 
 
 def use_practice_lever_and_ashby() -> None:

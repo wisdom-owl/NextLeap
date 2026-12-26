@@ -1,7 +1,8 @@
 """Use the whole app in a browser, as a made-up person with a practice company.
 
 Reads the real public job lists and uses the AI key. The application forms are a
-practice page on this computer, so nothing is sent to a company.
+practice page on this computer, so nothing is sent to a company. Only the nightly run
+at the end reads two real forms, and it never opens one.
 
 Usage: python -m backend.checks.whole_app [folder for screenshots]
 """
@@ -10,7 +11,7 @@ import re
 import sys
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import openpyxl
@@ -30,9 +31,11 @@ from backend.checks.practice import (
     crash_form_window,
     start_practice_company,
     use_practice_lever_and_ashby,
+    use_real_sites,
 )
 from backend.checks.report import Report
 from backend.jobs.search import FoundJob, change_search
+from backend.nightly import run as nightly
 from backend.profile.build import PROFILE_PATH, load_profile
 from backend.profile.schema import Role
 
@@ -53,7 +56,8 @@ def _start_servers() -> None:
 
 
 def _open(page: Page, name: str) -> None:
-    page.get_by_role("link", name=name, exact=True).click()
+    pages = page.get_by_role("navigation")
+    pages.get_by_role("link", name=name, exact=True).click()
 
 
 def _check_profile(page: Page, report: Report) -> None:
@@ -266,8 +270,35 @@ def _check_excel(page: Page, report: Report) -> None:
     book.close()
 
 
+def _check_report(page: Page, report: Report) -> None:
+    # Enough to see that it works, without using up the AI's free limit.
+    nightly.BATCH_SIZE = 2
+    use_real_sites()
+    _open(page, "Report")
+    page.get_by_label("Run every night").check()
+    soon = datetime.now() + timedelta(minutes=1)
+    page.get_by_label("Time").fill(f"{soon:%H:%M}")
+    page.get_by_role("button", name="Save").click()
+    page.get_by_text("Next run:").wait_for()
+    page.get_by_role("heading", name=re.compile("^Report of")).wait_for(timeout=240_000)
+
+    [entry] = page.request.get(f"{_APP}/api/nightly").json()["reports"]
+    found = page.request.get(f"{_APP}/api/reports/{entry['name']}").json()
+    first, second, third = TITLES.values()
+    for name, titles in {
+        "applied": {first, *OTHER_TITLES.values()},
+        "not_applied": {second},
+        "unsure": {third},
+    }.items():
+        report.same(f"report: {name}", {line["title"] for line in found[name]}, titles)
+    report.same("report: problems", found["problems"], [])
+    report.same("report: forms prepared", len(found["prepared"]), 2)
+    applied = page.get_by_role("heading", name="Applied (3)", exact=True)
+    report.same("report shown", applied.count(), 1)
+
+
 def _check_phone_width(page: Page, report: Report, pictures: Path | None) -> None:
-    for name in ("Profile", "Jobs", "Batch", "Apply", "Applications"):
+    for name in ("Profile", "Jobs", "Batch", "Apply", "Applications", "Report"):
         for width in (1100, 390):
             page.set_viewport_size({"width": width, "height": 850})
             _open(page, name)
@@ -298,6 +329,7 @@ def main() -> int:
             _check_applying,
             _check_batch,
             _check_excel,
+            _check_report,
         ):
             check(page, report)
         _check_phone_width(page, report, pictures)

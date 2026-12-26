@@ -34,6 +34,12 @@ class Application(BaseModel):
     status: Status = "open"
     # When it was submitted, or when the form was opened if that isn't known.
     date: datetime
+    # When the status last changed.
+    changed_at: datetime | None = None
+
+    def change(self, status: Status) -> None:
+        self.status = status
+        self.changed_at = datetime.now(UTC)
 
 
 class Limits(BaseModel):
@@ -63,7 +69,7 @@ def load_applications() -> Applications:
     with _change_list() as saved:
         for item in saved.applications:
             if item.status == "open" and not is_window_open(item.company, item.job_id):
-                item.status = "unsure"
+                item.change("unsure")
     return saved
 
 
@@ -80,7 +86,7 @@ def confirm_applied(company: str, job_id: str) -> None:
     """Mark a job as applied, because the company confirmed it."""
     with _change_list() as saved:
         if item := saved.find(company, job_id):
-            item.status = "applied"
+            item.change("applied")
             item.date = datetime.now(UTC)
 
 
@@ -89,7 +95,7 @@ def close_window(company: str, job_id: str, status: Status) -> None:
     with _change_list() as saved:
         item = saved.find(company, job_id)
         if item and item.status == "open":
-            item.status = status
+            item.change(status)
 
 
 def set_status(company: str, job_id: str, status: Status) -> None:
@@ -98,7 +104,7 @@ def set_status(company: str, job_id: str, status: Status) -> None:
         item = saved.find(company, job_id)
         if item is None:
             raise ApplicationsError("This job isn't in your list. Reload the page.")
-        item.status = status
+        item.change(status)
 
 
 def set_limits(limits: Limits) -> None:

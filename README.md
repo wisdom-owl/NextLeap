@@ -2,7 +2,8 @@
 
 A job application agent, built step by step. So far it can turn a resume PDF into a
 structured profile, suggest which roles to search for, find jobs that suit you, and fill in
-application forms, one or many at a time, for you to review and submit.
+application forms, one or many at a time, for you to review and submit. It can do this every
+night and report what happened.
 
 ## Setup (Windows PowerShell, Python 3.13, Node 22.12 or newer, Microsoft Edge)
 
@@ -96,6 +97,28 @@ answer many questions on every form.
 Groq's free plan allows about 100 AI requests a day, and each form needs one. After that, forms
 are still prepared, with more questions left for you.
 
+### Every night
+
+Open **Report**, tick **Run every night** and choose a time. NextLeap then:
+
+1. tries failed jobs again if the problem may have passed, such as no internet, on 3 nights at most
+2. searches for new jobs
+3. adds the best ones, one per company, until 10 forms are waiting for you, and prepares them
+4. writes a report and shows a Windows notification
+
+The report says what was applied, what wasn't and why, and what would help: open questions and
+empty details. Choose **Run now** to do the same at once. A nightly run never opens a form or
+sends anything about you to a company.
+
+NextLeap has to be running at that time. If the laptop is asleep or off, the run happens once
+NextLeap is running again, and several missed nights give one run. **Start NextLeap with Windows**
+adds a shortcut to your own Startup folder, so that it runs without a terminal. Open
+http://127.0.0.1:8000 as usual, and choose **Stop NextLeap** on the Report page to stop it.
+Problems are then written to `data/nextleap.log`, without your answers. If you move the project
+folder, turn the switch off and on again.
+
+The settings are in `data/nightly.json` and the reports in `data/reports/`.
+
 ### Your applications
 
 **Applications** lists every job you opened a form for, and **Download Excel** saves the list as a
@@ -149,6 +172,7 @@ backend/            Python
   checks/           checks of the running app, started by hand
   jobs/             finds jobs that suit the user
   llm/              talks to the AI model
+  nightly/          the nightly run, its report, and starting with Windows
   profile/          resume to profile data
   tests/
   requirements.txt
@@ -177,7 +201,7 @@ Two more checks use the running app, as a made-up person in a temporary folder. 
 `data/` and never send an application:
 
 ```powershell
-.venv\Scripts\python -m backend.checks.whole_app       # resume to submitted, about 3 minutes
+.venv\Scripts\python -m backend.checks.whole_app       # resume to report, about 4 minutes
 .venv\Scripts\python -m backend.checks.real_forms 3    # 3 real forms per system, 1-2 minutes
 ```
 

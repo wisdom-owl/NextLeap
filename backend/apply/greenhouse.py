@@ -19,6 +19,7 @@ from backend.apply.forms import (
     Kind,
     Posting,
     Question,
+    TemporaryError,
     closed_job,
     plain_lines,
     plain_text,
@@ -381,7 +382,7 @@ def _education(company: str, kind: str, **query: str) -> list[str]:
     """Return a company's list of schools, degrees or disciplines."""
     response = get(f"{_API_URL}/{company}/education/{kind}", **query)
     if response.status_code != 200:
-        raise ApplyError("Greenhouse didn't send its education lists. Try again.")
+        raise TemporaryError("Greenhouse didn't send its education lists. Try again.")
     return [item["text"].strip() for item in response.json()["items"]]
 
 

@@ -4,6 +4,7 @@ import { ApplyPage } from "./ApplyPage";
 import { BatchPage } from "./BatchPage";
 import { JobsPage } from "./JobsPage";
 import { ProfilePage } from "./ProfilePage";
+import { ReportPage } from "./ReportPage";
 
 const PAGES = {
   "#profile": "Profile",
@@ -11,6 +12,7 @@ const PAGES = {
   "#batch": "Batch",
   "#apply": "Apply",
   "#applications": "Applications",
+  "#report": "Report",
 };
 
 /** All pages stay loaded, so switching between them loses nothing. */
@@ -84,6 +86,15 @@ export function App() {
           </div>
         </header>
         <ApplicationsPage visible={page === "#applications"} />
+      </div>
+      <div hidden={page !== "#report"}>
+        <header>
+          <div className="page">
+            <h1>Nightly report</h1>
+            <p>NextLeap finds jobs and prepares forms while you do something else.</p>
+          </div>
+        </header>
+        <ReportPage visible={page === "#report"} />
       </div>
     </>
   );

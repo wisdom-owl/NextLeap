@@ -30,6 +30,7 @@ from backend.apply.session import PreparedForm, open_form, prepare_form
 from backend.apply.sites import find_job
 from backend.batch.prepare import start_workers
 from backend.batch.store import (
+    BATCH_SIZE,
     BatchError,
     BatchView,
     SharedAnswer,
@@ -38,6 +39,7 @@ from backend.batch.store import (
     give_answers,
     load_batch,
     prepare_again,
+    suggest_jobs,
     view_batch,
 )
 from backend.jobs.search import (
@@ -55,6 +57,21 @@ from backend.jobs.search import (
     show_hidden,
 )
 from backend.llm.client import LLMError
+from backend.nightly.report import (
+    Report,
+    ReportName,
+    list_reports,
+    load_report,
+    report_to_excel,
+)
+from backend.nightly.run import is_running, run_now, start_clock
+from backend.nightly.settings import (
+    NightlyError,
+    Schedule,
+    load_settings,
+    set_schedule,
+)
+from backend.nightly.windows import start_with_windows, starts_with_windows
 from backend.profile.build import (
     PROFILE_PATH,
     ProfileError,
@@ -74,12 +91,13 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 @asynccontextmanager
-async def _work_on_batch(app: FastAPI) -> AsyncIterator[None]:
+async def _work_in_background(app: FastAPI) -> AsyncIterator[None]:
     start_workers()
+    start_clock()
     yield
 
 
-app = FastAPI(title="NextLeap", lifespan=_work_on_batch)
+app = FastAPI(title="NextLeap", lifespan=_work_in_background)
 
 
 class ProfileView(Profile):
@@ -134,6 +152,8 @@ class JobsView(BaseModel):
     jobs: list[ListedJob]
     # The ones already in the batch, as "company/id".
     batched: list[str]
+    # The best ones for the next batch.
+    suggested: list[str]
 
 
 class JobKey(BaseModel):
@@ -143,6 +163,18 @@ class JobKey(BaseModel):
 
 class Reviewing(BaseModel):
     reviewing: bool
+
+
+class NightlyView(BaseModel):
+    schedule: Schedule
+    next_run: datetime | None
+    running: bool
+    starts_with_windows: bool
+    reports: list[ReportName]
+
+
+class StartWithWindows(BaseModel):
+    wanted: bool
 
 
 class CompanyNames(BaseModel):
@@ -174,6 +206,7 @@ _add_error_handler(BatchError, 422)
 _add_error_handler(ExtractionError, 422)
 _add_error_handler(JobsError, 422)
 _add_error_handler(LLMError, 502)
+_add_error_handler(NightlyError, 422)
 _add_error_handler(ProfileError, 500)
 
 
@@ -257,11 +290,7 @@ def update_application(company: str, job_id: str, change: StatusChange) -> Appli
 
 @app.get("/api/applications/excel")
 def download_applications() -> Response:
-    return Response(
-        to_excel(load_applications().applications),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="applications.xlsx"'},
-    )
+    return _excel(to_excel(load_applications().applications), "applications.xlsx")
 
 
 @app.get("/api/batch")
@@ -339,15 +368,19 @@ def remove_from_batch(company: str, job_id: str) -> BatchView:
 @app.get("/api/jobs")
 def get_jobs() -> JobsView:
     profile = _saved_profile()
-    search = load_search()
+    search, batch = load_search(), load_batch()
+    jobs = list_found(search, load_applications(), profile)
     return JobsView(
         searched_at=search.searched_at,
         outdated=bool(search.searched_at and search.searched_at < profile.updated_at),
         companies=len(all_companies(search)),
         unreachable=search.unreachable,
         hidden=len(search.hidden),
-        jobs=list_found(search, load_applications(), profile),
-        batched=[f"{i.job.company}/{i.job.id}" for i in load_batch().items],
+        jobs=jobs,
+        batched=[f"{item.job.company}/{item.job.id}" for item in batch.items],
+        suggested=[
+            f"{job.company}/{job.id}" for job in suggest_jobs(jobs, batch, BATCH_SIZE)
+        ],
     )
 
 
@@ -378,6 +411,64 @@ def find_companies(request: CompanyNames) -> list[CompanyMatch]:
 def add_new_companies(companies: list[Company]) -> JobsView:
     add_companies(companies)
     return get_jobs()
+
+
+@app.get("/api/nightly")
+def get_nightly() -> NightlyView:
+    settings = load_settings()
+    return NightlyView(
+        schedule=settings.schedule,
+        next_run=settings.next_time(datetime.now(UTC)),
+        running=is_running(),
+        starts_with_windows=starts_with_windows(),
+        reports=list_reports(),
+    )
+
+
+@app.put("/api/nightly")
+def update_schedule(schedule: Schedule) -> NightlyView:
+    set_schedule(schedule, datetime.now(UTC))
+    return get_nightly()
+
+
+@app.put("/api/nightly/windows")
+def update_start(change: StartWithWindows) -> NightlyView:
+    start_with_windows(change.wanted)
+    return get_nightly()
+
+
+@app.post("/api/nightly/run")
+def run_nightly() -> NightlyView:
+    _saved_profile()
+    run_now()
+    return get_nightly()
+
+
+@app.get("/api/reports/{name}")
+def get_report(name: str) -> Report:
+    return load_report(name)
+
+
+@app.get("/api/reports/{name}/excel")
+def download_report(name: str) -> Response:
+    return _excel(report_to_excel(load_report(name)), f"report-{name}.xlsx")
+
+
+@app.post("/api/stop")
+def stop_app(request: Request) -> bool:
+    """Stop NextLeap, which has no terminal to stop it in when Windows started it."""
+    stop = getattr(request.app.state, "stop", None)
+    if stop:
+        stop()
+    return bool(stop)
+
+
+def _excel(content: bytes, name: str) -> Response:
+    return Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 def _saved_profile() -> Profile:

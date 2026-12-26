@@ -234,6 +234,8 @@ export interface Jobs {
   jobs: FoundJob[];
   /** The ones already in the batch, as "company/id". */
   batched: string[];
+  /** The best ones for the next batch. */
+  suggested: string[];
 }
 
 /** Where a question is asked. */
@@ -359,6 +361,73 @@ export function lookUpCompanies(names: string[]): Promise<CompanyMatch[]> {
 
 export function addCompanies(companies: Company[]): Promise<Jobs> {
   return request("/api/companies", json("POST", companies));
+}
+
+export interface Nightly {
+  /** The time is on this computer's clock, such as "21:00:00". */
+  schedule: { enabled: boolean; at: string };
+  next_run: string | null;
+  running: boolean;
+  starts_with_windows: boolean;
+  /** Newest first. */
+  reports: { name: string; made_at: string }[];
+}
+
+export interface ReportLine {
+  company: string;
+  job_id: string;
+  company_name: string;
+  title: string;
+  url: string;
+  why: string;
+  at: string;
+}
+
+export interface Report {
+  made_at: string;
+  since: string | null;
+  applied: ReportLine[];
+  not_applied: ReportLine[];
+  unsure: ReportLine[];
+  tried_again: number;
+  worked_again: ReportLine[];
+  jobs_found: number;
+  prepared: ReportLine[];
+  ready: number;
+  needs_you: number;
+  still_preparing: number;
+  questions: string[];
+  missing_details: string[];
+  problems: string[];
+}
+
+export function getNightly(): Promise<Nightly> {
+  return request("/api/nightly");
+}
+
+export function saveSchedule(schedule: Nightly["schedule"]): Promise<Nightly> {
+  return request("/api/nightly", json("PUT", schedule));
+}
+
+export function setStartWithWindows(wanted: boolean): Promise<Nightly> {
+  return request("/api/nightly/windows", json("PUT", { wanted }));
+}
+
+export function runNightly(): Promise<Nightly> {
+  return request("/api/nightly/run", { method: "POST" });
+}
+
+export function getReport(name: string): Promise<Report> {
+  return request(`/api/reports/${name}`);
+}
+
+export function reportExcelUrl(name: string): string {
+  return `/api/reports/${name}/excel`;
+}
+
+/** Returns false if NextLeap was started in a way that it can't stop itself. */
+export function stopNextLeap(): Promise<boolean> {
+  return request("/api/stop", { method: "POST" });
 }
 
 /** A request that failed, with a message to show. */

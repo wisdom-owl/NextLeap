@@ -1,0 +1,160 @@
+"""Every night: try failed jobs again, find and prepare new ones, and report."""
+
+import logging
+import socket
+import threading
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+from backend.applications.store import ApplicationsError, load_applications
+from backend.apply.forms import Job
+from backend.batch.store import (
+    BATCH_SIZE,
+    BatchError,
+    add_jobs,
+    load_batch,
+    status_of,
+    suggest_jobs,
+    try_failed_again,
+)
+from backend.jobs.search import JobsError, find_jobs, list_found, load_search
+from backend.nightly.report import (
+    Report,
+    Run,
+    make_report,
+    save_report,
+    summary,
+)
+from backend.nightly.settings import change_settings, load_settings
+from backend.nightly.windows import notify
+from backend.profile.build import PROFILE_PATH, load_profile
+from backend.profile.schema import Profile
+
+_log = logging.getLogger(__name__)
+_LOOK_AGAIN_SECONDS = 10
+_MOST_TRIES = 3
+# The AI's limit per minute can make a batch wait, but not for this long.
+_PREPARE_MINUTES = 20
+# After waking up, a laptop needs a moment to be online.
+_ONLINE_TRIES, _ONLINE_SECONDS = 10, 15
+
+_wanted = threading.Event()
+_busy = threading.Event()
+
+
+def start_clock() -> None:
+    threading.Thread(target=_watch, daemon=True).start()
+
+
+def run_now() -> None:
+    if not _busy.is_set():
+        _wanted.set()
+
+
+def is_running() -> bool:
+    return _wanted.is_set() or _busy.is_set()
+
+
+def run_if_due(now: datetime) -> bool:
+    """Run if the user asked for it, or a night has passed since the last run."""
+    if not _wanted.is_set() and not load_settings().is_due(now):
+        return False
+    _busy.set()
+    _wanted.clear()
+    try:
+        # First, so that a run that breaks isn't repeated all night.
+        with change_settings() as settings:
+            settings.done_until = now
+        profile = load_profile(PROFILE_PATH)
+        if profile is None:
+            return False
+        _wait_for_internet()
+        report = run_night(profile)
+        notify("NextLeap", summary(report))
+        return True
+    finally:
+        _busy.clear()
+
+
+def run_night(profile: Profile) -> Report:
+    """Do each step, even if another one fails. No form is opened here."""
+    run = Run()
+    for step in _STEPS:
+        try:
+            step(run, profile)
+        except (JobsError, BatchError, ApplicationsError) as exc:
+            run.problems.append(str(exc))
+        except Exception:
+            _log.exception("A step of the nightly run failed")
+            run.problems.append(_STEPS[step])
+    now = datetime.now(UTC)
+    try:
+        report = make_report(run, profile, now)
+    except (BatchError, ApplicationsError) as exc:
+        problems = dict.fromkeys([*run.problems, str(exc)])
+        report = Report(made_at=now, since=None, problems=list(problems))
+    save_report(report)
+    return report
+
+
+def _try_again(run: Run, profile: Profile) -> None:
+    run.retried = try_failed_again(_MOST_TRIES)
+
+
+def _find_new_jobs(run: Run, profile: Profile) -> None:
+    """Search, and fill the batch up. Without a search, old jobs may be closed."""
+    before = {(job.company, job.id) for job in load_search().jobs}
+    find_jobs(profile)
+    run.jobs_found = sum(
+        not job.left_out and (job.company, job.id) not in before
+        for job in load_search().jobs
+    )
+    batch, applications = load_batch(), load_applications()
+    waiting = sum(
+        status_of(item, applications)
+        in ("waiting", "preparing", "needs_you", "ready", "opening")
+        for item in batch.items
+    )
+    jobs = list_found(load_search(), applications, profile)
+    best = suggest_jobs(jobs, batch, max(0, BATCH_SIZE - waiting))
+    add_jobs(best)
+    run.added = [Job(**job.model_dump(include=set(Job.model_fields))) for job in best]
+
+
+def _wait_for_forms(run: Run, profile: Profile) -> None:
+    """Wait for the batch's own worker."""
+    end = time.monotonic() + _PREPARE_MINUTES * 60
+    while time.monotonic() < end:
+        if all(
+            item.stage not in ("waiting", "preparing") for item in load_batch().items
+        ):
+            return
+        time.sleep(1)
+
+
+# The steps in order, each with what to say if it breaks.
+_STEPS: dict[Callable[[Run, Profile], None], str] = {
+    _try_again: "The failed jobs could not be tried again.",
+    _find_new_jobs: "The search for new jobs failed.",
+    _wait_for_forms: "The forms could not be prepared.",
+}
+
+
+def _wait_for_internet() -> None:
+    for _ in range(_ONLINE_TRIES):
+        try:
+            socket.create_connection(("api.lever.co", 443), timeout=5).close()
+            return
+        except OSError:
+            time.sleep(_ONLINE_SECONDS)
+
+
+def _watch() -> None:
+    while True:
+        try:
+            run_if_due(datetime.now(UTC))
+        except Exception:
+            _log.exception("The nightly run failed")
+        # Looks at the clock again and again, as a timer stops while a laptop sleeps.
+        _wanted.wait(_LOOK_AGAIN_SECONDS)

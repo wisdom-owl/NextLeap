@@ -34,7 +34,7 @@ from backend.applications.store import (
     hold_window,
 )
 from backend.apply.controls import NotFilledError
-from backend.apply.forms import ApplyError, Form, Job, Question
+from backend.apply.forms import Form, Job, Question, TemporaryError
 from backend.apply.sites import SITES
 
 
@@ -66,15 +66,17 @@ def open_filled_form(task: Task) -> Result:
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(
         subprocess, "CREATE_NO_WINDOW", 0
     )
+    # Started with Windows, NextLeap runs in pythonw, which has no output to read.
+    python = sys.executable.replace("pythonw.exe", "python.exe")
     process = subprocess.Popen(
-        [sys.executable, "-m", "backend.apply.filler"],
+        [python, "-m", "backend.apply.filler"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         creationflags=flags,
     )
     if not process.stdin or not process.stdout:
-        raise ApplyError("Could not start filling the form. Try again.")
+        raise TemporaryError("Could not start filling the form. Try again.")
     # Through the process's input, so the answers are not written to another file.
     process.stdin.write(task.model_dump_json().encode())
     process.stdin.close()
@@ -82,11 +84,11 @@ def open_filled_form(task: Task) -> Result:
     try:
         result = Result.model_validate_json(line)
     except ValidationError as exc:
-        raise ApplyError(
+        raise TemporaryError(
             "The form window closed before it was filled. Try again."
         ) from exc
     if result.error:
-        raise ApplyError(result.error)
+        raise TemporaryError(result.error)
     return result
 
 

@@ -1,5 +1,6 @@
 """Keep the batch of jobs to apply for, in data/batch.json."""
 
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from datetime import datetime
 from pathlib import Path
@@ -14,9 +15,12 @@ from backend.apply.saved import answer_keys
 from backend.apply.session import FormQuestion, PreparedForm
 from backend.apply.sites import SITES
 from backend.files import change_file
-from backend.jobs.search import FoundJob
+from backend.jobs.search import FoundJob, ListedJob
+from backend.profile.words import plain_words
 
 BATCH_PATH = Path("data/batch.json")
+# As many forms as the user wants to have ready at once.
+BATCH_SIZE = 10
 
 # What NextLeap is doing with a job. What came of its form is in the applications.
 Stage = Literal["waiting", "preparing", "prepared", "failed", "opening"]
@@ -36,8 +40,12 @@ class Item(BaseModel):
     job: Job
     url: str
     stage: Stage = "waiting"
-    # Why it failed.
+    # Why and when it failed, and if that may be over by now.
     reason: str = ""
+    failed_at: datetime | None = None
+    is_temporary: bool = False
+    # How often a nightly run tried it again.
+    tries: int = 0
     form: PreparedForm | None = None
     prepared_at: datetime | None = None
     # What the user answered, by question id. The rest is as NextLeap suggested.
@@ -165,7 +173,7 @@ def status_of(item: Item, applications: Applications) -> Status:
     return "needs_you" if _is_missing(item) else "ready"
 
 
-def add_jobs(jobs: list[FoundJob]) -> None:
+def add_jobs(jobs: Sequence[FoundJob]) -> None:
     """Add jobs to prepare. A finished job makes room for the new ones."""
     applications = load_applications()
     new = {(job.company, job.id) for job in jobs}
@@ -196,6 +204,43 @@ def prepare_again(profile_updated_at: datetime) -> None:
             )
             if status == "failed" or is_outdated:
                 item.stage, item.reason = "waiting", ""
+
+
+def suggest_jobs(jobs: list[ListedJob], batch: Batch, count: int) -> list[ListedJob]:
+    """Return the best jobs, one per company, as a second one would be too soon."""
+    known = {(item.job.company, item.job.id) for item in batch.items}
+    # A job that failed for good doesn't stand in the way of the company's others.
+    taken = [i.job for i in batch.items if i.stage != "failed" or i.is_temporary]
+    names = {plain_words(job.company_name) for job in taken}
+    companies = {job.company for job in taken}
+    best = []
+    for job in jobs:
+        name = plain_words(job.company_name)
+        if (job.company, job.id) in known:
+            continue
+        if job.left_out or job.wait or job.company in companies or name in names:
+            continue
+        companies.add(job.company)
+        names.add(name)
+        best.append(job)
+    return best[:count]
+
+
+def try_failed_again(most_tries: int) -> list[Job]:
+    """Prepare the jobs again whose problem may be over. Returns them."""
+    applications = load_applications()
+    again = []
+    with change_batch() as batch:
+        for item in batch.items:
+            if (
+                status_of(item, applications) == "failed"
+                and item.is_temporary
+                and item.tries < most_tries
+            ):
+                item.tries += 1
+                item.stage, item.reason = "waiting", ""
+                again.append(item.job)
+    return again
 
 
 def give_answers(shared: list[SharedAnswer]) -> None:

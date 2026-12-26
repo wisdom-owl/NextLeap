@@ -401,7 +401,7 @@ def test_closed_jobs(replies):
     replies[ashby._FORM_URL] = httpx.Response(200, json={"data": {"jobPosting": None}})
     with pytest.raises(ApplyError, match="isn't open anymore"):
         ashby.read_form("acme", ID)
-    replies[ashby._FORM_URL] = httpx.Response(500, text="New design")
+    replies[ashby._FORM_URL] = httpx.Response(200, text="New design")
     with pytest.raises(ApplyError, match="can't read this form"):
         ashby.read_form("acme", ID)
 

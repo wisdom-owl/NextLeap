@@ -1,6 +1,17 @@
+from datetime import UTC, datetime
+
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
+from backend.api import app as api
+from backend.applications import store as applications
+from backend.applications.store import Application, add_open, close_window
+from backend.apply import greenhouse, session
+from backend.apply.filler import Result
+from backend.apply.forms import ApplyError, Form, Job, Question
+from backend.jobs import search
+from backend.jobs.search import FoundJob
 from backend.profile import build
 from backend.profile.schema import Resume
 
@@ -103,3 +114,94 @@ def sent(monkeypatch, tmp_path, markdown, parsed):
 
     monkeypatch.setattr(build, "parse_resume", fake_parse)
     return texts
+
+
+class World:
+    """The practice forms by company, and what NextLeap did with them."""
+
+    def __init__(self):
+        notice = Question(
+            id="question_1",
+            label="Notice period?",
+            required=True,
+            kind="text",
+            field="1",
+        )
+        self.questions = {name: [notice] for name in ("acorn", "birch", "cedar")}
+        # Set to the error that reading a company's form ends with.
+        self.form_errors = {}
+        self.ai_error = None
+        self.tasks = []
+        self.open = set()
+
+    def close(self, company, status):
+        self.open.discard((company, "1"))
+        close_window(company, "1", status)
+
+
+@pytest.fixture
+def world(monkeypatch):
+    world = World()
+
+    def read_form(company, job_id):
+        if company in world.form_errors:
+            raise world.form_errors[company]
+        if company not in world.questions:
+            raise ApplyError("This job isn't open anymore.")
+        job = Job(
+            company=company,
+            id=job_id,
+            company_name=company.title(),
+            title="Engineer",
+            location="Pune, India",
+        )
+        return Form(job=job, questions=world.questions[company])
+
+    def suggest(*args):
+        if world.ai_error:
+            raise world.ai_error
+        return {}
+
+    def open_window(task):
+        job = task.form.job
+        world.tasks.append(task)
+        world.open.add((job.company, job.id))
+        add_open(
+            Application(
+                company=job.company,
+                job_id=job.id,
+                company_name=job.company_name,
+                title=job.title,
+                location=job.location,
+                url=task.url,
+                date=datetime.now(UTC),
+            )
+        )
+        return Result(filled=1)
+
+    monkeypatch.setattr(greenhouse, "read_form", read_form)
+    monkeypatch.setattr("backend.apply.answers.suggest_answers", suggest)
+    monkeypatch.setattr(session, "open_filled_form", open_window)
+    monkeypatch.setattr(
+        applications, "is_window_open", lambda *key: tuple(key) in world.open
+    )
+    return world
+
+
+@pytest.fixture
+def client(sent, world):
+    client = TestClient(api.app, base_url="http://127.0.0.1")
+    client.post("/api/resume", files={"file": ("cv.pdf", b"%PDF")})
+    with search.change_search() as saved:
+        saved.jobs = [
+            FoundJob(
+                company=company,
+                id="1",
+                company_name=company.title(),
+                title="Engineer",
+                location="Pune, India",
+                posted=datetime.now(UTC),
+            )
+            for company in world.questions
+        ]
+    return client

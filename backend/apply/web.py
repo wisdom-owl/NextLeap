@@ -2,7 +2,7 @@
 
 import httpx
 
-from backend.apply.forms import ApplyError
+from backend.apply.forms import TemporaryError
 
 
 def get(url: str, **query: str) -> httpx.Response:
@@ -15,14 +15,22 @@ def ask(url: str, question: dict) -> httpx.Response:
 
 
 def _send(method: str, url: str, **content: dict) -> httpx.Response:
+    host = httpx.URL(url).host
     # All of these only read, so a second try can't do anything twice.
     for is_last in (False, True):
         try:
-            return httpx.request(method, url, timeout=20, **content)
+            response = httpx.request(method, url, timeout=20, **content)
         except httpx.HTTPError as exc:
             if is_last:
-                raise ApplyError(
-                    f"Could not reach {httpx.URL(url).host}. Check your internet "
-                    "connection and try again."
+                raise TemporaryError(
+                    f"Could not reach {host}. Check your internet connection and try "
+                    "again."
                 ) from exc
+            continue
+        # Otherwise a site that is down would look like a closed job.
+        if response.status_code == 429 or response.status_code >= 500:
+            if is_last:
+                raise TemporaryError(f"{host} has a problem now. Try again later.")
+            continue
+        return response
     raise AssertionError
