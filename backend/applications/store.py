@@ -17,6 +17,8 @@ _WINDOWS_PATH = Path("data/open")
 
 # open: the form's window is open. unsure: NextLeap lost track of the window.
 Status = Literal["open", "applied", "not_submitted", "unsure"]
+# What the company answered.
+Reply = Literal["none", "interview", "offer", "rejected"]
 Days = Annotated[int, Field(ge=0, le=365)]
 
 
@@ -36,6 +38,11 @@ class Application(BaseModel):
     date: datetime
     # When the status last changed.
     changed_at: datetime | None = None
+    reply: Reply = "none"
+    # Stays set if the company rejects the user after an interview.
+    interviewed: bool = False
+    # The user applied on another site, without NextLeap filling in the form.
+    elsewhere: bool = False
 
     def change(self, status: Status) -> None:
         self.status = status
@@ -105,6 +112,19 @@ def set_status(company: str, job_id: str, status: Status) -> None:
         if item is None:
             raise ApplicationsError("This job isn't in your list. Reload the page.")
         item.change(status)
+
+
+def set_reply(company: str, job_id: str, reply: Reply) -> None:
+    """Set what the company answered, which only the user knows."""
+    with _change_list() as saved:
+        item = saved.find(company, job_id)
+        if item is None or item.status != "applied":
+            raise ApplicationsError(
+                "This job isn't in your list as applied. Reload the page."
+            )
+        item.reply = reply
+        if reply != "rejected":
+            item.interviewed = reply != "none"
 
 
 def set_limits(limits: Limits) -> None:

@@ -13,6 +13,7 @@ from backend.applications.repeat import (
     check_same_job,
     is_similar,
 )
+from backend.applications.replies import compare_replies
 from backend.applications.store import (
     Application,
     Applications,
@@ -24,6 +25,7 @@ from backend.applications.store import (
     hold_window,
     load_applications,
     set_limits,
+    set_reply,
     set_status,
 )
 from backend.profile.schema import Role
@@ -103,6 +105,70 @@ def test_explains_missing_job_and_damaged_list():
     with pytest.raises(ApplicationsError, match="damaged"):
         load_applications()
     assert store.APPLICATIONS_PATH.read_text(encoding="utf-8") == "{oops"
+
+
+def test_reply_is_saved_and_remembers_the_interview():
+    add_application(job(status="applied"))
+
+    def after(reply):
+        set_reply("acorn", "1", reply)
+        item = load_applications().applications[0]
+        return item.reply, item.interviewed
+
+    assert after("rejected") == ("rejected", False)
+    assert after("interview") == ("interview", True)
+    assert after("rejected") == ("rejected", True)
+    assert after("offer") == ("offer", True)
+    assert after("none") == ("none", False)
+
+
+def test_only_a_job_that_was_applied_for_gets_a_reply():
+    add_application(job(status="not_submitted"))
+    for job_id in ("1", "9"):
+        with pytest.raises(ApplicationsError, match="Reload"):
+            set_reply("acorn", job_id, "interview")
+
+
+def test_applications_saved_before_replies_existed():
+    old = job(status="applied").model_dump_json(
+        exclude={"reply", "interviewed", "elsewhere"}
+    )
+    store.APPLICATIONS_PATH.parent.mkdir(exist_ok=True)
+    store.APPLICATIONS_PATH.write_text(f'{{"applications": [{old}]}}', encoding="utf-8")
+    assert load_applications().applications[0].reply == "none"
+
+
+def test_compares_replies_by_role_and_place():
+    roles = [
+        Role(title="Software Engineer", added_by="you"),
+        Role(
+            title="Backend Developer",
+            similar_titles=["Python Developer"],
+            added_by="you",
+        ),
+    ]
+    jobs = [job(str(n), "applied", "SDE II, Payments") for n in range(6)]
+    jobs += [job(f"b{n}", "applied", "Senior Python Developer") for n in range(3)]
+    jobs += [job("x", "applied", "Data Analyst"), job("y", "not_submitted")]
+    jobs[0].reply, jobs[0].interviewed = "rejected", True
+    jobs[6].reply, jobs[6].interviewed = "interview", True
+    jobs[7].reply = "rejected"
+    jobs[7].elsewhere = True
+    by_role, by_place = compare_replies(jobs, roles)
+    assert [tuple(dict(count).values()) for count in by_role.counts] == [
+        ("Software Engineer", 6, 1, 1, 5),
+        ("Backend Developer", 3, 1, 1, 1),
+        ("Other roles", 1, 0, 0, 1),
+    ]
+    assert [(count.name, count.applied) for count in by_place.counts] == [
+        ("Forms NextLeap filled in", 9),
+        ("Other sites", 1),
+    ]
+
+
+def test_too_few_applications_are_not_compared():
+    jobs = [job(str(n), "applied") for n in range(9)]
+    assert compare_replies([*jobs, job("x", "unsure")], []) == []
 
 
 def test_limits_are_saved():
@@ -186,8 +252,11 @@ def test_excel_file():
     newer.location = "Pune\x07"
     sheet = load_workbook(BytesIO(to_excel([older, newer]))).active
     rows = list(sheet.iter_rows(values_only=True))
-    assert rows[0] == ("Company", "Role", "Location", "Status", "Date", "Link")
+    assert rows[0] == (
+        *("Company", "Role", "Location", "Status", "Reply", "Date", "Link"),
+    )
     assert rows[1][:4] == ("Acorn", '=HYPERLINK("x")', "Pune", "Not sure")
     assert sheet["B2"].data_type == "s"
-    assert rows[2][3] == "Applied"
-    assert rows[2][4].date() == APPLIED
+    assert not rows[1][4]
+    assert rows[2][3:5] == ("Applied", "No reply yet")
+    assert rows[2][5].date() == APPLIED

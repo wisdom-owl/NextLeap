@@ -16,11 +16,18 @@ STATUS_NAMES = {
     "not_submitted": "Not submitted",
     "unsure": "Not sure",
 }
+REPLY_NAMES = {
+    "none": "No reply yet",
+    "interview": "Interview",
+    "offer": "Offer",
+    "rejected": "Rejected",
+}
 _COLUMNS = {
     "Company": 24,
     "Role": 44,
     "Location": 28,
     "Status": 16,
+    "Reply": 16,
     "Date": 14,
     "Link": 60,
 }
@@ -35,6 +42,7 @@ def to_excel(applications: list[Application]) -> bytes:
             item.title,
             item.location,
             STATUS_NAMES[item.status],
+            REPLY_NAMES[item.reply] if item.status == "applied" else "",
             item.date,
             item.url,
         ]

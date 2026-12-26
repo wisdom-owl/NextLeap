@@ -180,6 +180,20 @@ export interface Application {
   url: string;
   status: "open" | "applied" | "not_submitted" | "unsure";
   date: string;
+  /** What the company answered. */
+  reply: Reply;
+}
+
+export type Reply = "none" | "interview" | "offer" | "rejected";
+
+/** How often one kind of job got a reply. */
+export interface ReplyCount {
+  name: string;
+  applied: number;
+  /** Including the ones that ended with an offer or a rejection. */
+  interviews: number;
+  rejected: number;
+  no_reply: number;
 }
 
 export interface Limits {
@@ -190,6 +204,8 @@ export interface Limits {
 export interface Applications {
   limits: Limits;
   applications: Application[];
+  /** Empty until there are enough applications to compare. */
+  replies: { title: string; counts: ReplyCount[] }[];
 }
 
 export const EXCEL_URL = "/api/applications/excel";
@@ -224,6 +240,11 @@ export function setApplicationStatus(
 ): Promise<Applications> {
   const path = [company, job_id].map(encodeURIComponent).join("/");
   return request(`/api/applications/${path}`, json("PUT", { status }));
+}
+
+export function setReply({ company, job_id }: Application, reply: Reply) {
+  const path = [company, job_id].map(encodeURIComponent).join("/");
+  return request<Applications>(`/api/applications/${path}/reply`, json("PUT", { reply }));
 }
 
 export function saveLimits(limits: Limits): Promise<Applications> {

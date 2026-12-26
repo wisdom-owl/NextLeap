@@ -14,6 +14,7 @@ function job(id: string, change: Partial<Application>): Application {
     url: "https://example.com",
     status: "applied",
     date: "2026-03-01T12:00:00Z",
+    reply: "none",
     ...change,
   };
 }
@@ -21,6 +22,7 @@ function job(id: string, change: Partial<Application>): Application {
 const LIST: Applications = {
   limits: { same_role_days: 60, other_role_days: 30 },
   applications: [job("1", {}), job("2", { status: "unsure", date: "2026-03-02T12:00:00Z" })],
+  replies: [],
 };
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -50,6 +52,25 @@ test("shows jobs newest first and lets the user settle an unsure one", async () 
   await screen.findByRole("heading", { name: "2 applied, 2 in total" });
   expect(fetchMock.mock.calls[1][0]).toBe("/api/applications/acorn/2");
   expect(fetchMock.mock.calls[1][1]!.body).toBe('{"status":"applied"}');
+});
+
+test("keeps what the companies replied", async () => {
+  const user = userEvent.setup();
+  reply(LIST);
+  render(<ApplicationsPage visible />);
+  await screen.findByText("1 no reply yet");
+  expect(screen.queryByLabelText("Reply for Job 2 at Acorn")).toBeNull();
+  const counts = { applied: 9, interviews: 4, rejected: 3, no_reply: 2 };
+  reply({
+    ...LIST,
+    applications: [job("1", { reply: "interview" }), job("3", { reply: "rejected" })],
+    replies: [{ title: "Type of role", counts: [{ name: "Backend Developer", ...counts }] }],
+  });
+  await user.selectOptions(screen.getByLabelText("Reply for Job 1 at Acorn"), "Interview");
+  await screen.findByText("1 interview, 1 rejected, 0 no reply yet");
+  expect(fetchMock.mock.calls[1][0]).toBe("/api/applications/acorn/1/reply");
+  expect(fetchMock.mock.calls[1][1]!.body).toBe('{"reply":"interview"}');
+  expect(screen.getByRole("row", { name: "Backend Developer 9 4 3 2" })).toBeTruthy();
 });
 
 test("saves the days to wait", async () => {

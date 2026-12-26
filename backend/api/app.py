@@ -16,12 +16,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.applications.excel import to_excel
 from backend.applications.repeat import RepeatError
+from backend.applications.replies import ReplyGroup, compare_replies
 from backend.applications.store import (
     Applications,
     ApplicationsError,
     Limits,
+    Reply,
     load_applications,
     set_limits,
+    set_reply,
     set_status,
 )
 from backend.apply.autointernship import to_autointernship
@@ -158,6 +161,15 @@ class FormAnswers(BaseModel):
 
 class StatusChange(BaseModel):
     status: Literal["applied", "not_submitted"]
+
+
+class ReplyChange(BaseModel):
+    reply: Reply
+
+
+class ApplicationsView(Applications):
+    # Empty until there are enough applications to compare.
+    replies: list[ReplyGroup]
 
 
 class JobsView(BaseModel):
@@ -303,20 +315,32 @@ def fill_application(request: FormAnswers) -> Result:
 
 
 @app.get("/api/applications")
-def get_applications() -> Applications:
-    return load_applications()
+def get_applications() -> ApplicationsView:
+    saved, profile = load_applications(), load_profile(PROFILE_PATH)
+    roles = profile.search.roles if profile else []
+    return ApplicationsView(
+        **dict(saved), replies=compare_replies(saved.applications, roles)
+    )
 
 
 @app.put("/api/applications/limits")
-def update_limits(limits: Limits) -> Applications:
+def update_limits(limits: Limits) -> ApplicationsView:
     set_limits(limits)
-    return load_applications()
+    return get_applications()
 
 
 @app.put("/api/applications/{company}/{job_id}")
-def update_application(company: str, job_id: str, change: StatusChange) -> Applications:
+def update_application(
+    company: str, job_id: str, change: StatusChange
+) -> ApplicationsView:
     set_status(company, job_id, change.status)
-    return load_applications()
+    return get_applications()
+
+
+@app.put("/api/applications/{company}/{job_id}/reply")
+def update_reply(company: str, job_id: str, change: ReplyChange) -> ApplicationsView:
+    set_reply(company, job_id, change.reply)
+    return get_applications()
 
 
 @app.get("/api/profile/autointernship")

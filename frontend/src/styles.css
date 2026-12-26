@@ -367,14 +367,25 @@ details > p {
 
 table {
   width: 100%;
-  min-width: 46rem;
+  min-width: 54rem;
   border-collapse: collapse;
+}
+
+.narrow {
+  min-width: 34rem;
+}
+
+/* The same columns in every table of numbers. */
+.narrow th:first-child {
+  width: 40%;
 }
 
 th,
 td {
   padding: 0.6rem 0.75rem 0.6rem 0;
   text-align: left;
+  /* Unlike on the rest of the page, a column stays wide enough for its words. */
+  overflow-wrap: break-word;
   border-bottom: 1px solid var(--line);
 }
 

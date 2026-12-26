@@ -113,6 +113,19 @@ def applied_to(job_id, title):
     )
 
 
+def test_reply_of_a_company(client):
+    applied_to("1", "Backend Engineer")
+    url = "/api/applications/practice/1/reply"
+    saved = client.put(url, json={"reply": "interview"}).json()
+    assert saved["applications"][0]["reply"] == "interview"
+    assert saved["replies"] == []
+    assert client.put(url, json={"reply": "maybe"}).status_code == 422
+    for number in range(2, 11):
+        applied_to(str(number), "Backend Engineer")
+    groups = client.get("/api/applications").json()["replies"]
+    assert groups[0]["counts"][0]["interviews"] == 1
+
+
 def test_stops_repeats_before_reading_the_form(client, monkeypatch):
     upload(client)
     applied_to("1", "Backend Engineer")

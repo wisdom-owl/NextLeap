@@ -189,6 +189,10 @@ spreadsheet. The list itself is `data/applications.json`.
 | Not submitted | The window was closed without submitting |
 | Not sure | NextLeap lost track. Check your email and set the status yourself |
 
+When a company answers, choose **Interview**, **Offer** or **Rejected** under **Reply**. Only you can
+do this, as NextLeap doesn't read your email. Once you have applied to 10 jobs, **Which jobs get
+replies** compares your roles, and the forms NextLeap filled in with other sites.
+
 NextLeap won't open a form for a job you already applied to. It warns you if you applied to the
 same company in the last 60 days for a similar role, or 30 days for a different one. You can
 change both numbers on the page. Jobs that are "Not submitted" don't count.

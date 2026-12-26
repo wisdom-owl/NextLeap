@@ -124,6 +124,7 @@ def test_hide_and_apply_in_the_app(client):
     assert "Gum" not in {job["company_name"] for job in after}
     [application] = load_applications().applications
     assert (application.company_name, application.status) == ("Gum", "applied")
+    assert application.elsewhere
     assert application.url == "https://jobs.example/1"
     # Other companies from alerts are not mistaken for the same one.
     assert all(job["wait"] == "" for job in after)

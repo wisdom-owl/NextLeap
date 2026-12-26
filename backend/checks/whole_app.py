@@ -173,11 +173,12 @@ def _fill_form(page: Page) -> None:
 def _statuses(page: Page) -> dict[str, str]:
     _open(page, "Applications")
     page.wait_for_timeout(700)
+    status = page.get_by_label(re.compile("^Status of"))
     return {
-        row.locator("td").nth(1).inner_text(): row.locator("select").evaluate(
+        row.locator("td").nth(1).inner_text(): row.locator(status).evaluate(
             "list => list.selectedOptions[0].text"
         )
-        for row in page.locator("tbody tr").all()
+        for row in page.locator("tbody tr").filter(has=status).all()
     }
 
 
@@ -304,11 +305,15 @@ def _check_batch(page: Page, report: Report) -> None:
 
 def _check_excel(page: Page, report: Report) -> None:
     _open(page, "Applications")
+    page.get_by_label(re.compile("^Reply for")).first.select_option("Interview")
+    page.get_by_text(re.compile("^1 interview, ")).wait_for()
     with page.expect_download() as download:
         page.get_by_role("link", name="Download Excel").click()
     download.value.save_as("list.xlsx")
     book = openpyxl.load_workbook("list.xlsx")
     report.same("rows in Excel", book.active.max_row, 6)
+    replies = [cell.value for cell in book.active["E"]]
+    report.same("reply in Excel", replies.count("Interview"), 1)
     book.close()
 
 

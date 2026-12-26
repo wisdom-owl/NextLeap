@@ -173,6 +173,7 @@ def record_applied(id: str) -> None:
             status="applied",
             date=now,
             changed_at=now,
+            elsewhere=True,
         )
     )
 
