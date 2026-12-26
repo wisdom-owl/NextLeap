@@ -1,0 +1,77 @@
+import pytest
+
+from backend.profile.schema import Resume
+
+
+@pytest.fixture
+def markdown():
+    """A made-up resume, in the form extract_pdf() returns it."""
+    return """\
+Pune, India | +91 98765 43210 | [asha@example.com](mailto:asha@example.com) \
+| [LinkedIn](https://www.linkedin.com/in/asha-rao/)
+
+# **Asha Rao**
+
+## **Experience**
+
+**Acme** | **Engineer** Pune, India | Jul 2021 – Present
+
+### **Billing Platform**
+
+- Cut invoice errors by **40%** , saving the team’s time.
+
+## **Projects**
+
+**Trail Finder**
+
+- | [GitHub](https://github.com/asha/trails)
+
+- Built a hiking map with JavaScript for **2,000 users**.
+
+## **Skills**
+
+**Languages** Python, JavaScript, C++
+"""
+
+
+@pytest.fixture
+def parsed():
+    """What a correct AI answer for the made-up resume looks like."""
+    return Resume.model_validate(
+        {
+            "summary": None,
+            "location": "Pune, India",
+            "experience": [
+                {
+                    "company": "Acme",
+                    "title": "Engineer",
+                    "location": "Pune, India",
+                    "start": "Jul 2021",
+                    "end": "Present",
+                    "projects": [
+                        {
+                            "name": "Billing Platform",
+                            "highlights": [
+                                "Cut invoice errors by 40%, saving the team's time."
+                            ],
+                        }
+                    ],
+                    "highlights": [],
+                }
+            ],
+            "projects": [
+                {
+                    "name": "Trail Finder",
+                    "context": None,
+                    "date": None,
+                    "link": "LINK_2",
+                    "highlights": [
+                        "Built a hiking map with JavaScript for 2,000 users."
+                    ],
+                }
+            ],
+            "skills": [{"group": "Languages", "items": ["Python", "C++"]}],
+            "achievements": [],
+            "education": [],
+        }
+    )

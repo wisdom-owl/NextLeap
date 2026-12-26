@@ -62,7 +62,7 @@ Ruff settles formatting, imports and naming, so don't debate them. Beyond that:
 ## Privacy
 
 Keep resumes, profile data and API keys out of code, tests, logs, error messages and git.
-Personal files belong in `data/` and keys in `.env`; both are git-ignored.
+Personal files belong in `data/` and keys in `backend/.env`; both are git-ignored.
 
 ## Before saying it's done
 

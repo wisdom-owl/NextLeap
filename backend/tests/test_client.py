@@ -1,0 +1,93 @@
+from types import SimpleNamespace
+
+import groq
+import httpx
+import pytest
+from pydantic import BaseModel
+
+from backend.llm import client
+from backend.llm.client import LLMError, generate_json
+
+REQUEST = httpx.Request("POST", "https://example.com")
+
+
+class Answer(BaseModel):
+    city: str
+
+
+@pytest.fixture
+def fake_groq(monkeypatch):
+    """Replace Groq so that no test can reach the real service."""
+    monkeypatch.setattr(client, "load_dotenv", lambda: None)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    def _reply(content='{"city": "Pune"}', finish_reason="stop", error=None):
+        calls = []
+
+        def create(**kwargs):
+            calls.append(kwargs)
+            if error:
+                raise error
+            message = SimpleNamespace(content=content)
+            choice = SimpleNamespace(message=message, finish_reason=finish_reason)
+            return SimpleNamespace(choices=[choice])
+
+        completions = SimpleNamespace(create=create)
+        fake = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+        monkeypatch.setattr(client.groq, "Groq", lambda: fake)
+        return calls
+
+    return _reply
+
+
+def test_returns_validated_answer(fake_groq):
+    calls = fake_groq()
+    assert generate_json("Find the city.", "I live in Pune.", Answer).city == "Pune"
+    assert [m["content"] for m in calls[0]["messages"]] == [
+        "Find the city.",
+        "I live in Pune.",
+    ]
+    assert calls[0]["response_format"]["json_schema"]["strict"] is True
+
+
+def test_missing_key(fake_groq, monkeypatch):
+    calls = fake_groq()
+    monkeypatch.delenv("GROQ_API_KEY")
+    with pytest.raises(LLMError, match="No Groq API key"):
+        generate_json("", "", Answer)
+    assert not calls
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (401, "rejected the API key"),
+        (413, "too long"),
+        (429, "limit is reached"),
+        (500, "error 500"),
+    ],
+)
+def test_explains_groq_errors(fake_groq, status, message):
+    response = httpx.Response(status, request=REQUEST)
+    fake_groq(error=groq.APIStatusError("failed", response=response, body=None))
+    with pytest.raises(LLMError, match=message):
+        generate_json("", "", Answer)
+
+
+def test_no_internet(fake_groq):
+    fake_groq(error=groq.APIConnectionError(request=REQUEST))
+    with pytest.raises(LLMError, match="internet connection"):
+        generate_json("", "", Answer)
+
+
+@pytest.mark.parametrize("content", ["", "not json", '{"town": "Pune"}', None])
+def test_unusable_answer(fake_groq, content):
+    fake_groq(content=content)
+    with pytest.raises(LLMError, match="unusable answer"):
+        generate_json("", "", Answer)
+
+
+def test_answer_cut_short(fake_groq):
+    fake_groq(content='{"city": "Pu', finish_reason="length")
+    with pytest.raises(LLMError, match="too long"):
+        generate_json("", "", Answer)
