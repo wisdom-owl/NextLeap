@@ -4,7 +4,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from pydantic import BaseModel, computed_field
@@ -31,6 +31,7 @@ JOBS_PATH = Path("data/jobs.json")
 STARTING_COMPANIES = Path(__file__).with_name("companies.json")
 # Quick enough, without putting a load on the systems.
 _REQUESTS_AT_ONCE = 8
+_MONTH = timedelta(days=30)
 
 
 class JobsError(Exception):
@@ -119,7 +120,11 @@ def load_search() -> Search:
 def list_found(
     search: Search, applications: Applications, profile: Profile
 ) -> list[ListedJob]:
-    """Return the jobs still to consider, best first."""
+    """Return the jobs still to consider, best first.
+
+    An old posting may be filled already, so each month costs one matching skill.
+    """
+    now = datetime.now(UTC)
     listed = []
     for job in search.jobs:
         if f"{job.company}/{job.id}" in search.hidden:
@@ -141,7 +146,10 @@ def list_found(
         except RepeatError as exc:
             wait = str(exc)
         listed.append(ListedJob(**job.model_dump(), wait=wait))
-    return sorted(listed, key=lambda job: (-len(job.skills), -job.posted.timestamp()))
+    return sorted(
+        listed,
+        key=lambda job: (now - job.posted) / _MONTH - len(job.skills),
+    )
 
 
 def hide_job(company: str, job_id: str) -> None:

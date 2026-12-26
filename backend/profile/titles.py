@@ -9,6 +9,8 @@ _LEVEL = re.compile(
     r"i|ii|iii|iv|v|[a-z]?\d)\b"
 )
 _SAME_WORDS = [
+    (r"\bquality assurance\b", "qa"),
+    (r"\bsoftware quality engineer\b", "software qa engineer"),
     (r"\bsde\b|\bsoftware development engineer\b", "software engineer"),
     (r"\bdeveloper\b", "engineer"),
     (r"\bback end\b", "backend"),

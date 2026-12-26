@@ -92,10 +92,17 @@ def test_titles(title, reason):
 def test_level_depends_on_the_user():
     assert title_mismatch("Senior Data Engineer", wishes(months=80)) is None
     engineer = Wishes([{"software", "engineer"}], "India", [], 29, [])
-    for title in ("Software Engineer - Test Automation", "Software Engineer, QA"):
+    for title in (
+        "Software Engineer - Test Automation",
+        "Software Engineer, QA",
+        "Software Quality Assurance Engineer II",
+        "Software Quality Engineer",
+    ):
         assert title_mismatch(title, engineer) == "role"
     tester = Wishes([{"qa", "engineer"}], "India", [], 29, [])
     assert title_mismatch("QA Test Engineer", tester) is None
+    assert title_mismatch("Quality Assurance Engineer", tester) is None
+    assert title_mismatch("Software Engineer, Data Quality", engineer) is None
     manager = Wishes([{"engineering", "manager"}], "India", [], 29, [])
     assert title_mismatch("Engineering Manager", manager) is None
 
@@ -194,6 +201,21 @@ def test_finds_and_sorts_jobs(boards, profile):
     assert jobs["Senior Software Engineer"].left_out == "level"
     assert jobs["Accountant"].left_out == "role"
     assert len(jobs) == 5
+
+
+def test_old_jobs_need_more_matching_skills(boards, profile):
+    # The number of a job is also its age in days.
+    jobs = [("Cook", "Berlin", "")] * 131
+    jobs[1] = ("Software Engineer, New", "Pune", "")
+    jobs[20] = ("Software Engineer, Skilled", "Pune", "Python and C++")
+    jobs[130] = ("Software Engineer, Old", "Pune", "Python and C++")
+    boards["acorn"] = jobs
+    find_jobs(profile)
+    assert list(listed(profile)) == [
+        "Software Engineer, Skilled",
+        "Software Engineer, New",
+        "Software Engineer, Old",
+    ]
 
 
 def test_hidden_and_applied_jobs(boards, profile):

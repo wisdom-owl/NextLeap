@@ -49,6 +49,9 @@ for their applications. A job is shown if:
 - it isn't a senior or intern job (senior ones are included once you have 5 years)
 - it asks for at most 1 year more experience than you have, or doesn't say
 
+The best come first: those that mention most of your skills, with newer jobs ahead of older ones.
+Each month since a job was posted counts as one matching skill less.
+
 These are fixed rules, without AI, and nothing about you is sent. The jobs that were left out are
 listed below with the reason. **Add companies** takes names or job links, one per line, and looks
 in all three systems. Check that each company found is the one you meant. A search takes about

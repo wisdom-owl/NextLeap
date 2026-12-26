@@ -123,7 +123,7 @@ def title_mismatch(title: str, wishes: Wishes) -> Reason | None:
     # "Member of Technical Staff" is an ordinary engineer.
     plain = plain_words(title).replace("technical staff", "")
     level = set(plain.split()) - role
-    if level & _OTHER_WORK and not role & _OTHER_WORK:
+    if (words | level) & _OTHER_WORK and not role & _OTHER_WORK:
         return "role"
     if level & _BEGINNER:
         return "level"
