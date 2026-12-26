@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.api import app as api
 from backend.applications.store import Application, add_open
-from backend.apply import greenhouse
+from backend.apply import greenhouse, session
 from backend.apply.filler import Result
 from backend.apply.forms import ApplyError, Posting
 from backend.apply.greenhouse import parse_form
@@ -28,7 +28,7 @@ def client(sent, monkeypatch):
         client.tasks.append(task)
         return Result(filled=1)
 
-    monkeypatch.setattr(api, "open_filled_form", open_form)
+    monkeypatch.setattr(session, "open_filled_form", open_form)
     return client
 
 

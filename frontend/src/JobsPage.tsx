@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   addCompanies,
+  addToBatch,
   type Company,
   type CompanyMatch,
   findJobs,
@@ -21,15 +22,21 @@ const REASONS = {
   role: "Other roles",
 };
 
+/** How many jobs are ticked to start with. */
+const FIRST_BATCH = 10;
+
 interface Props {
   visible: boolean;
   onApply: (link: string) => void;
+  onPrepare: () => void;
 }
 
-export function JobsPage({ visible, onApply }: Props) {
+export function JobsPage({ visible, onApply, onPrepare }: Props) {
   const [found, setFound] = useState<Jobs | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
+  // The jobs to prepare, once the user has changed the suggested ones.
+  const [picked, setPicked] = useState<string[] | null>(null);
 
   const run = useCallback(async (request: () => Promise<Jobs>) => {
     try {
@@ -46,11 +53,27 @@ export function JobsPage({ visible, onApply }: Props) {
 
   async function search() {
     setSearching(true);
+    setPicked(null);
     await run(findJobs);
     setSearching(false);
   }
 
   const suited = found?.jobs.filter((job) => job.left_out === null) ?? [];
+  const batched = found?.batched ?? [];
+  const free = suited.filter((job) => !batched.includes(keyOfJob(job)));
+  const chosen = free.filter((job) =>
+    (picked ?? suggestBatch(free, batched)).includes(keyOfJob(job)),
+  );
+
+  async function prepare() {
+    try {
+      await addToBatch(chosen);
+      setPicked(null);
+      onPrepare();
+    } catch (reason) {
+      setError((reason as Error).message);
+    }
+  }
 
   return (
     <main className="page">
@@ -87,12 +110,30 @@ export function JobsPage({ visible, onApply }: Props) {
                 Couldn't read the jobs of: {found.unreachable.join(", ")}
               </p>
             )}
+            {free.length > 0 && (
+              <div className="role-title">
+                <p>
+                  NextLeap can prepare the forms of the ticked jobs while you do something
+                  else. Nothing is sent to the companies until you review a form.
+                </p>
+                <button type="button" disabled={chosen.length === 0} onClick={prepare}>
+                  Prepare {chosen.length} {chosen.length === 1 ? "form" : "forms"}
+                </button>
+              </div>
+            )}
             {suited.length > 0 && (
               <ul className="roles">
                 {suited.map((job) => (
                   <Suited
                     key={`${job.company}/${job.id}`}
                     job={job}
+                    batched={batched.includes(keyOfJob(job))}
+                    picked={chosen.includes(job)}
+                    onPick={(add) => {
+                      const keys = chosen.map(keyOfJob);
+                      const key = keyOfJob(job);
+                      setPicked(add ? [...keys, key] : keys.filter((k) => k !== key));
+                    }}
                     onApply={() => onApply(job.url)}
                     onHide={() => void run(() => hideJob(job))}
                   />
@@ -119,12 +160,33 @@ export function JobsPage({ visible, onApply }: Props) {
   );
 }
 
+/** The best jobs, one per company, as a second one would be too soon. */
+function suggestBatch(jobs: FoundJob[], batched: string[]): string[] {
+  const companies = new Set(batched.map((key) => key.split("/")[0]));
+  const best = jobs.filter((job) => {
+    if (job.wait || companies.has(job.company)) return false;
+    companies.add(job.company);
+    return true;
+  });
+  return best.slice(0, FIRST_BATCH).map(keyOfJob);
+}
+
+function keyOfJob({ company, id }: FoundJob): string {
+  return `${company}/${id}`;
+}
+
 function Suited({
   job,
+  batched,
+  picked,
+  onPick,
   onApply,
   onHide,
 }: {
   job: FoundJob;
+  batched: boolean;
+  picked: boolean;
+  onPick: (add: boolean) => void;
   onApply: () => void;
   onHide: () => void;
 }) {
@@ -166,6 +228,19 @@ function Suited({
         </p>
       )}
       {job.wait && <p className="notice warning">{job.wait}</p>}
+      {batched ? (
+        <p className="meta">In your batch</p>
+      ) : (
+        <label className="tick">
+          <input
+            type="checkbox"
+            aria-label={`Prepare: ${name}`}
+            checked={picked}
+            onChange={(event) => onPick(event.target.checked)}
+          />
+          Prepare this form
+        </label>
+      )}
     </li>
   );
 }

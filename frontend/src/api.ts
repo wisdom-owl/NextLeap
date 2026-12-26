@@ -232,6 +232,93 @@ export interface Jobs {
   unreachable: string[];
   hidden: number;
   jobs: FoundJob[];
+  /** The ones already in the batch, as "company/id". */
+  batched: string[];
+}
+
+/** Where a question is asked. */
+export interface Place {
+  company: string;
+  job_id: string;
+  question_id: string;
+}
+
+/** A question asked once for every form that has it. */
+export interface SharedQuestion {
+  question: Question;
+  values: string[];
+  places: Place[];
+  companies: string[];
+}
+
+export interface BatchJob {
+  job: Job;
+  url: string;
+  status:
+    | "waiting"
+    | "preparing"
+    | "needs_you"
+    | "ready"
+    | "skipped"
+    | "failed"
+    | "opening"
+    | "open"
+    | "applied"
+    | "not_submitted"
+    | "unsure";
+  reason: string;
+  warning: string;
+  problems: FillResult["problems"];
+}
+
+export interface Batch {
+  items: BatchJob[];
+  /** Whether the next form opens by itself. */
+  reviewing: boolean;
+  /** Until when the AI's free limit is used up. */
+  ai_from: string | null;
+  /** The profile changed after some forms were prepared. */
+  outdated: boolean;
+  questions: SharedQuestion[];
+  checks: SharedQuestion[];
+}
+
+export function getBatch(): Promise<Batch> {
+  return request("/api/batch");
+}
+
+/** Prepare the forms of these jobs in the background. */
+export function addToBatch(jobs: FoundJob[]): Promise<Batch> {
+  const keys = jobs.map(({ company, id }) => ({ company, id }));
+  return request("/api/batch", json("POST", keys));
+}
+
+export function answerBatch(
+  answers: { places: Place[]; values: string[] }[],
+): Promise<Batch> {
+  return request("/api/batch/answers", json("PUT", answers));
+}
+
+/** Try the failed jobs again, and use a changed profile for the others. */
+export function prepareBatchAgain(): Promise<Batch> {
+  return request("/api/batch/again", { method: "PUT" });
+}
+
+export function setReviewing(reviewing: boolean): Promise<Batch> {
+  return request("/api/batch/reviewing", json("PUT", { reviewing }));
+}
+
+export function changeBatchJob(
+  { company, id }: Job,
+  action: "again" | "open" | "skip" | "unskip",
+): Promise<Batch> {
+  const path = [company, id, action].map(encodeURIComponent).join("/");
+  return request(`/api/batch/${path}`, { method: "PUT" });
+}
+
+export function removeFromBatch({ company, id }: Job): Promise<Batch> {
+  const path = [company, id].map(encodeURIComponent).join("/");
+  return request(`/api/batch/${path}`, { method: "DELETE" });
 }
 
 export interface Company {

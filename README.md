@@ -1,8 +1,8 @@
 # NextLeap
 
 A job application agent, built step by step. So far it can turn a resume PDF into a
-structured profile, suggest which roles to search for, and fill in job application forms for
-you to review and submit.
+structured profile, suggest which roles to search for, find jobs that suit you, and fill in
+application forms, one or many at a time, for you to review and submit.
 
 ## Setup (Windows PowerShell, Python 3.13, Node 22.12 or newer, Microsoft Edge)
 
@@ -75,6 +75,27 @@ country. To forget an answer, empty it and fill the form again.
 If you uploaded your resume before this feature existed, upload it once more so that the file
 itself is kept (`data/resume.pdf`).
 
+### Apply for many jobs
+
+1. On **Jobs**, tick the jobs you want and choose **Prepare forms**. The 10 best are ticked for
+   you, one per company.
+2. Do something else. NextLeap reads the forms and drafts answers in the background, about 3
+   seconds per form. Nothing about you is sent to the companies yet.
+3. Open **Batch**, answer **Questions for you** and look over **Please check**.
+4. Choose **Start reviewing**. The first form opens, filled in. Review it, press Submit and close
+   its window; the next one then opens by itself. **Pause** stops after the open form, and
+   **Skip** leaves a job for later. To skip a form that is already open, close its window.
+
+Only one form is open at a time. A form that can't be prepared or opened shows the reason, and the
+others go on. You can close NextLeap at any time: the batch is kept in `data/batch.json` and
+continues when you start the app again, but forms only open after **Start reviewing**.
+
+Fill in **Details** on the Profile page first, such as notice period, pay and work permission. They
+answer many questions on every form.
+
+Groq's free plan allows about 100 AI requests a day, and each form needs one. After that, forms
+are still prepared, with more questions left for you.
+
 ### Your applications
 
 **Applications** lists every job you opened a form for, and **Download Excel** saves the list as a
@@ -124,6 +145,7 @@ backend/            Python
   api/              web API, also serves the built UI
   applications/     the list of jobs applied to, and the rules against repeats
   apply/            reads application forms, answers and fills them
+  batch/            prepares many forms, and opens them one by one
   checks/           checks of the running app, started by hand
   jobs/             finds jobs that suit the user
   llm/              talks to the AI model

@@ -6,7 +6,7 @@ import pytest
 from pydantic import BaseModel
 
 from backend.llm import client
-from backend.llm.client import LLMError, generate_json
+from backend.llm.client import LLMError, LLMLimitError, generate_json
 
 REQUEST = httpx.Request("POST", "https://example.com")
 
@@ -63,7 +63,6 @@ def test_missing_key(fake_groq, monkeypatch):
     [
         (401, "rejected the API key"),
         (413, "too long"),
-        (429, "limit is reached"),
         (500, "error 500"),
     ],
 )
@@ -72,6 +71,18 @@ def test_explains_groq_errors(fake_groq, status, message):
     fake_groq(error=groq.APIStatusError("failed", response=response, body=None))
     with pytest.raises(LLMError, match=message):
         generate_json("", "", Answer)
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "wait"), [("12.5", 12.5), ("5400", None), (None, 90)]
+)
+def test_tells_a_short_wait_from_a_used_up_day(fake_groq, retry_after, wait):
+    headers = {"retry-after": retry_after} if retry_after else {}
+    response = httpx.Response(429, request=REQUEST, headers=headers)
+    fake_groq(error=groq.RateLimitError("limit", response=response, body=None))
+    with pytest.raises(LLMLimitError, match="limit is reached") as error:
+        generate_json("", "", Answer)
+    assert error.value.wait == wait
 
 
 def test_no_internet(fake_groq):

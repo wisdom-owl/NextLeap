@@ -6,126 +6,42 @@ practice page on this computer, so nothing is sent to a company.
 Usage: python -m backend.checks.whole_app [folder for screenshots]
 """
 
-import json
 import re
-import subprocess
 import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from os import getpid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import openpyxl
 import uvicorn
 from dotenv import load_dotenv
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Locator, Page, sync_playwright
 
 from backend.api.app import app
-from backend.apply import ashby, greenhouse, lever
+from backend.apply import ashby
+from backend.apply.forms import SiteName
 from backend.checks.person import ROOT, empty_folder, write_pdf
+from backend.checks.practice import (
+    JOB_ID,
+    OTHER_TITLES,
+    TITLES,
+    close_form_window,
+    crash_form_window,
+    start_practice_company,
+    use_practice_lever_and_ashby,
+)
 from backend.checks.report import Report
+from backend.jobs.search import FoundJob, change_search
 from backend.profile.build import PROFILE_PATH, load_profile
 from backend.profile.schema import Role
 
-_APP_PORT, _FORM_PORT = 8011, 8099
+_APP_PORT = 8011
 _APP = f"http://127.0.0.1:{_APP_PORT}"
-_TITLES = {
-    "1": "Backend Engineer",
-    "2": "Senior Backend Developer",
-    "3": "Data Analyst",
-}
-# Submits the first form by itself, as the user would after reviewing it.
-_SUBMIT = """<script>
-const wait = setInterval(() => {
-  if (!document.getElementById("question_4").value) return
-  clearInterval(wait)
-  setTimeout(() => form.requestSubmit(), 9000)
-}, 300)
-</script>"""
-
-
-# A practice job on each of the other systems.
-_JOB_ID = "0a1b2c3d-1111-2222-3333-444455556666"
-_OTHER_TITLES = {"lever": "Lever Engineer", "ashby": "Ashby Engineer"}
-_SUBMIT_OTHER = """<script>
-const waiting = setInterval(() => {
-  if (!document.querySelector("[name=name], #_systemfield_name").value) return
-  clearInterval(waiting)
-  document.forms[0]?.setAttribute("novalidate", "")
-  setTimeout(() => [...document.querySelectorAll("button")].at(-1).click(), 9000)
-}, 300)
-</script>"""
-
-
-def _practice_page(site: str) -> str:
-    page = ROOT / f"backend/tests/practice_{site}.html"
-    text = page.read_text(encoding="utf-8")
-    text = text.replace("Practice Co", f"{site} practice")
-    return text.replace("Backend Engineer", _OTHER_TITLES[site])
-
-
-class _PracticeCompany(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        token = re.search(r"token=([123])\b", self.path)
-        if self.path == f"/v0/postings/lever-practice/{_JOB_ID}":
-            job = {
-                "id": _JOB_ID,
-                "text": _OTHER_TITLES["lever"],
-                "categories": {"allLocations": ["Pune"]},
-                "descriptionPlain": "Build APIs.",
-                "lists": [],
-            }
-            self._send(200, json.dumps(job))
-        elif self.path.endswith("/apply"):
-            self._send(200, _practice_page("lever") + _SUBMIT_OTHER)
-        elif self.path.endswith("/thanks"):
-            self._send(200, "<h1>Application submitted!</h1>")
-        elif self.path.endswith(("/application", "/ashby-practice")):
-            self._send(200, _practice_page("ashby") + _SUBMIT_OTHER)
-        elif "confirmation" in self.path:
-            self._send(200, "<title>Thank you</title><h1>Thank you for applying</h1>")
-        elif not token:
-            self._send(404, "")
-        else:
-            number = token[1]
-            page = ROOT / "backend/tests/practice_form.html"
-            text = page.read_text(encoding="utf-8")
-            text = text.replace("Backend Engineer", _TITLES[number])
-            text = text.replace("/jobs/1", f"/jobs/{number}")
-            text = text.replace("token=1", f"token={number}")
-            self._send(200, text + (_SUBMIT if number == "1" else ""))
-
-    def do_POST(self) -> None:
-        self.rfile.read(int(self.headers.get("content-length") or 0))
-        if self.path.endswith("/apply"):
-            self._send(
-                200, f"<script>location = '/lever-practice/{_JOB_ID}/thanks'</script>"
-            )
-        elif self.path.endswith("op=ApiJobPosting"):
-            page = _practice_page("ashby")
-            job = re.search(r'json">(.*?)</script>', page, re.DOTALL)[1]
-            self._send(200, f'{{"data": {{"jobPosting": {job}}}}}')
-        elif "op=ApiSubmit" in self.path:
-            result = {"applicationFormResult": {"__typename": "FormSubmitSuccess"}}
-            self._send(200, json.dumps({"data": {"submit": result}}))
-        else:
-            self._send(200, "ok")
-
-    def _send(self, status: int, text: str) -> None:
-        self.send_response(status)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(text.encode())
-
-    def log_message(self, *_: object) -> None:
-        pass
 
 
 def _start_servers() -> None:
-    forms = ThreadingHTTPServer(("127.0.0.1", _FORM_PORT), _PracticeCompany)
-    threading.Thread(target=forms.serve_forever, daemon=True).start()
-    greenhouse.FORM_URL = f"http://127.0.0.1:{_FORM_PORT}/embed/job_app"
+    start_practice_company()
     config = uvicorn.Config(app, host="127.0.0.1", port=_APP_PORT, log_level="warning")
     server = uvicorn.Server(config)
     threading.Thread(target=server.run, daemon=True).start()
@@ -134,34 +50,6 @@ def _start_servers() -> None:
             return
         time.sleep(0.1)
     raise SystemExit(f"Port {_APP_PORT} is in use. Close the program using it.")
-
-
-def _powershell(command: str) -> str:
-    result = subprocess.run(
-        ["powershell", "-NoProfile", "-Command", command],
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout.strip()
-
-
-def _close_form_window() -> None:
-    _powershell(
-        "Get-Process msedge | Where-Object MainWindowTitle -match 'Practice form' | "
-        "ForEach-Object { [void]$_.CloseMainWindow() }"
-    )
-
-
-def _crash_form_window() -> None:
-    """Stop only the form processes this check started, never the user's own."""
-    _powershell(
-        "$all = Get-CimInstance Win32_Process -Filter \"Name='python.exe'\";"
-        f"$own = @($all | Where-Object {{ $_.ParentProcessId -eq {getpid()} -and "
-        "$_.CommandLine -match 'apply.filler' });"
-        "$own += @($all | Where-Object "
-        "{ $own.ProcessId -contains $_.ParentProcessId });"
-        "$own | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
-    )
 
 
 def _open(page: Page, name: str) -> None:
@@ -214,12 +102,9 @@ def _check_jobs(page: Page, report: Report) -> None:
 
 
 def _read_form(page: Page, number: int) -> str:
-    return _read_link(page, f"https://job-boards.greenhouse.io/practice/jobs/{number}")
-
-
-def _read_link(page: Page, link: str) -> str:
     """Read a practice form. Returns the warning, or nothing if the form opened."""
     _open(page, "Apply")
+    link = f"https://job-boards.greenhouse.io/practice/jobs/{number}"
     page.get_by_label("Job link", exact=True).fill(link)
     page.get_by_role("button", name="Read form").click()
     page.get_by_role("button", name="Reading").wait_for(state="hidden", timeout=40_000)
@@ -261,7 +146,7 @@ def _wait_for(page: Page, report: Report, name: str, job: str, status: str) -> N
 
 
 def _check_applying(page: Page, report: Report) -> None:
-    first, second, third = _TITLES.values()
+    first, second, third = TITLES.values()
     report.same("first form opens", _read_form(page, 1), "")
     page.get_by_label("Current fixed pay").fill("10")
     page.get_by_label("Current variable pay").fill("2")
@@ -273,30 +158,106 @@ def _check_applying(page: Page, report: Report) -> None:
 
     report.true("same company warned", bool(_read_form(page, 2)), "no warning")
     _continue(page, second)
-    _close_form_window()
+    close_form_window()
     _wait_for(page, report, "closed unsent", second, "Not submitted")
 
     report.true("different role warned", bool(_read_form(page, 3)), "no warning")
     _continue(page, third)
-    _crash_form_window()
+    crash_form_window()
     _wait_for(page, report, "lost track", third, "Not sure")
 
-    # The real job lists have been read by now, so these can point here.
-    practice = f"http://127.0.0.1:{_FORM_PORT}"
-    lever.PAGES_URL = ashby.PAGES_URL = practice
-    lever._API_URL = f"{practice}/v0/postings"
-    ashby._FORM_URL = f"{practice}/api/non-user-graphql?op=ApiJobPosting"
-    for site, host in (("lever", lever.HOST), ("ashby", ashby.HOST)):
-        warning = _read_link(page, f"https://{host}/{site}-practice/{_JOB_ID}")
-        report.same(f"{site} form opens", warning, "")
-        _fill_form(page)
-        problems = page.locator(".notice li").all_inner_texts()
-        expected = [ashby.TEXTING_NOTE] if site == "ashby" else []
-        report.same(
-            f"{site} form filled", [p.split(": ")[-1] for p in problems], expected
-        )
-        _wait_for(page, report, f"{site} submitted", _OTHER_TITLES[site], "Applied")
 
+def _batch_row(page: Page, title: str) -> Locator:
+    link = page.get_by_role("link", name=title, exact=True)
+    return page.locator(".roles > li", has=link)
+
+
+def _batch_status(page: Page, title: str) -> str:
+    return _batch_row(page, title).locator("strong").last.inner_text()
+
+
+def _wait_for_batch(
+    page: Page, report: Report, name: str, title: str, status: str
+) -> None:
+    for _ in range(120):
+        if (found := _batch_status(page, title)) == status:
+            break
+        page.wait_for_timeout(500)
+    report.same(name, found, status)
+
+
+def _fill_in_the_rest(page: Page) -> None:
+    """Answer what this check doesn't look at, as the user would."""
+    answers = []
+    for shared in page.request.get(f"{_APP}/api/batch").json()["questions"]:
+        question = shared["question"]
+        if question["label"] == "Current base pay":
+            continue
+        made_up = {"date": "2027-02-15", "number": "60"}.get(question["kind"], "Test")
+        values = question["options"][:1] or [made_up]
+        answers.append({"places": shared["places"], "values": values})
+    page.request.put(f"{_APP}/api/batch/answers", data=answers)
+
+
+def _check_batch(page: Page, report: Report) -> None:
+    use_practice_lever_and_ashby()
+    second = list(TITLES.values())[1]
+    sites: list[tuple[SiteName, str, str, str]] = [
+        ("greenhouse", "practice", "2", second),
+        ("lever", "lever-practice", JOB_ID, OTHER_TITLES["lever"]),
+        ("ashby", "ashby-practice", JOB_ID, OTHER_TITLES["ashby"]),
+    ]
+    with change_search() as saved:
+        saved.jobs = [
+            FoundJob(
+                site=site,
+                company=company,
+                id=id,
+                company_name="Practice Co" if site == "greenhouse" else company,
+                title=title,
+                location="Pune, India",
+                posted=datetime.now(UTC),
+            )
+            for site, company, id, title in sites
+        ]
+    _open(page, "Jobs")
+    button = page.get_by_role("button", name=re.compile(r"^Prepare \d+ forms?$"))
+    page.get_by_role("button", name="Prepare 2 forms").wait_for()
+    # Not ticked by itself, because of the earlier application.
+    page.get_by_label(f"Prepare: {second}").check()
+    button.click()
+
+    lever_job, ashby_job = OTHER_TITLES.values()
+    page.get_by_role("link", name=lever_job, exact=True).wait_for()
+    _wait_for_batch(page, report, "repeat refused", second, "Couldn't prepare or open")
+    for title in (lever_job, ashby_job):
+        _wait_for_batch(page, report, f"prepared {title}", title, "Needs you")
+    _fill_in_the_rest(page)
+    report.same("asked once", page.get_by_label("Current base pay").count(), 1)
+    page.get_by_label("Current base pay").fill("12")
+    page.get_by_role("button", name="Save answers").click()
+    for title in (lever_job, ashby_job):
+        _wait_for_batch(page, report, f"ready {title}", title, "Ready")
+
+    page.get_by_role("button", name=f"Skip: {lever_job}").click()
+    page.get_by_role("button", name="Start reviewing").click()
+    _wait_for_batch(page, report, "first form opens", ashby_job, "Form open")
+    problems = _batch_row(page, ashby_job).locator(".notice li").all_inner_texts()
+    left = [text.split(": ")[-1] for text in problems]
+    report.same("first form filled", left, [ashby.TEXTING_NOTE])
+    report.same("skipped", _batch_status(page, lever_job), "Skipped")
+    page.get_by_role("button", name=f"Put back: {lever_job}").click()
+    _wait_for_batch(page, report, "first form submitted", ashby_job, "Applied")
+    close_form_window()
+    _wait_for_batch(page, report, "next opens by itself", lever_job, "Form open")
+    problems = _batch_row(page, lever_job).locator(".notice li").all_inner_texts()
+    report.same("next form filled", problems, [])
+    _wait_for_batch(page, report, "next form submitted", lever_job, "Applied")
+    close_form_window()
+
+
+def _check_excel(page: Page, report: Report) -> None:
+    _open(page, "Applications")
     with page.expect_download() as download:
         page.get_by_role("link", name="Download Excel").click()
     download.value.save_as("list.xlsx")
@@ -306,7 +267,7 @@ def _check_applying(page: Page, report: Report) -> None:
 
 
 def _check_phone_width(page: Page, report: Report, pictures: Path | None) -> None:
-    for name in ("Profile", "Jobs", "Apply", "Applications"):
+    for name in ("Profile", "Jobs", "Batch", "Apply", "Applications"):
         for width in (1100, 390):
             page.set_viewport_size({"width": width, "height": 850})
             _open(page, name)
@@ -331,7 +292,13 @@ def main() -> int:
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("dialog", lambda dialog: dialog.accept())
-        for check in (_check_profile, _check_jobs, _check_applying):
+        for check in (
+            _check_profile,
+            _check_jobs,
+            _check_applying,
+            _check_batch,
+            _check_excel,
+        ):
             check(page, report)
         _check_phone_width(page, report, pictures)
         report.same("errors in the browser", errors, [])

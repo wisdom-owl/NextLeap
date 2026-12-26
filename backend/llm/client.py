@@ -7,10 +7,21 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
 
 MODEL = "openai/gpt-oss-120b"
+# The limit per minute ends within this many seconds. The one per day takes longer.
+_SHORT_WAIT = 90
 
 
 class LLMError(Exception):
     """The AI gave no usable answer. The message is safe to show to the user."""
+
+
+class LLMLimitError(LLMError):
+    """The free limit is reached. `wait` is in seconds, or None if it is too long."""
+
+    def __init__(self, wait: float | None) -> None:
+        when = "in a minute" if wait else "tomorrow, or use fewer AI requests a day"
+        super().__init__(f"Groq's free limit is reached. Try again {when}.")
+        self.wait = wait
 
 
 def generate_json[T: BaseModel](instructions: str, text: str, schema: type[T]) -> T:
@@ -56,6 +67,9 @@ def _request(instructions: str, text: str, schema: type[BaseModel]) -> str:
         raise LLMError(
             "Could not reach Groq. Check your internet connection and try again."
         ) from exc
+    except groq.RateLimitError as exc:
+        wait = _seconds(exc.response.headers.get("retry-after"))
+        raise LLMLimitError(wait if wait <= _SHORT_WAIT else None) from exc
     except groq.APIStatusError as exc:
         raise LLMError(_explain_status(exc.status_code)) from exc
 
@@ -65,16 +79,18 @@ def _request(instructions: str, text: str, schema: type[BaseModel]) -> str:
     return choice.message.content or ""
 
 
+def _seconds(header: str | None) -> float:
+    try:
+        return float(header or "")
+    except ValueError:
+        return _SHORT_WAIT
+
+
 def _explain_status(status: int) -> str:
     match status:
         case 401 | 403:
             return "Groq rejected the API key. Check GROQ_API_KEY in backend/.env."
         case 413:
             return "The text is too long for Groq's free limit."
-        case 429:
-            return (
-                "Groq's free limit is reached. Wait a minute and try again; "
-                "if it still fails, today's limit is used up."
-            )
         case _:
             return f"Groq could not process the request (error {status}). Try again."

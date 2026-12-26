@@ -110,14 +110,14 @@ def find_jobs(profile: Profile) -> None:
             if is_in_place(posting.location, wishes)
         ]
         found = list(pool.map(lambda posting: _judge(posting, wishes), in_place))
-    with _change_search() as saved:
+    with change_search() as saved:
         saved.searched_at = datetime.now(UTC)
         saved.unreachable = unreachable
         saved.jobs = [job for job in found if job]
 
 
 def load_search() -> Search:
-    with _change_search() as saved:
+    with change_search() as saved:
         return saved
 
 
@@ -150,14 +150,14 @@ def list_found(
 
 
 def hide_job(company: str, job_id: str) -> None:
-    with _change_search() as saved:
+    with change_search() as saved:
         key = f"{company}/{job_id}"
         if key not in saved.hidden:
             saved.hidden.append(key)
 
 
 def show_hidden() -> None:
-    with _change_search() as saved:
+    with change_search() as saved:
         saved.hidden = []
 
 
@@ -174,7 +174,7 @@ def look_up_companies(names: list[str], profile: Profile) -> list[CompanyMatch]:
 
 
 def add_companies(companies: list[Company]) -> None:
-    with _change_search() as saved:
+    with change_search() as saved:
         known = {_key(company) for company in all_companies(saved)}
         saved.added += [item for item in companies if _key(item) not in known]
 
@@ -188,7 +188,7 @@ def all_companies(search: Search) -> list[Company]:
     ] + search.added
 
 
-def _change_search() -> AbstractContextManager[Search]:
+def change_search() -> AbstractContextManager[Search]:
     return change_file(JOBS_PATH, Search, JobsError)
 
 

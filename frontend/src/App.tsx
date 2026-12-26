@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
 import { ApplicationsPage } from "./ApplicationsPage";
 import { ApplyPage } from "./ApplyPage";
+import { BatchPage } from "./BatchPage";
 import { JobsPage } from "./JobsPage";
 import { ProfilePage } from "./ProfilePage";
 
-const PAGES = { "#profile": "Profile", "#jobs": "Jobs", "#apply": "Apply", "#applications": "Applications" };
+const PAGES = {
+  "#profile": "Profile",
+  "#jobs": "Jobs",
+  "#batch": "Batch",
+  "#apply": "Apply",
+  "#applications": "Applications",
+};
 
 /** All pages stay loaded, so switching between them loses nothing. */
 export function App() {
@@ -46,7 +53,19 @@ export function App() {
             setChosen(({ number }) => ({ link, number: number + 1 }));
             window.location.hash = "#apply";
           }}
+          onPrepare={() => {
+            window.location.hash = "#batch";
+          }}
         />
+      </div>
+      <div hidden={page !== "#batch"}>
+        <header>
+          <div className="page">
+            <h1>Your batch</h1>
+            <p>NextLeap prepares the forms. You review them in one sitting.</p>
+          </div>
+        </header>
+        <BatchPage visible={page === "#batch"} />
       </div>
       <div hidden={page !== "#apply"}>
         <header>

@@ -1,5 +1,7 @@
 """The web API, which also serves the built frontend."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,7 +15,7 @@ from pydantic import BaseModel, Field, computed_field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.applications.excel import to_excel
-from backend.applications.repeat import RepeatError, check_company, check_same_job
+from backend.applications.repeat import RepeatError
 from backend.applications.store import (
     Applications,
     ApplicationsError,
@@ -22,18 +24,22 @@ from backend.applications.store import (
     set_limits,
     set_status,
 )
-from backend.apply.answers import Answer, check_answers, prepare, remember
-from backend.apply.filler import Result, Task, open_filled_form
-from backend.apply.forms import (
-    ApplyError,
-    Form,
-    Job,
-    Question,
-    SiteName,
-    is_resume,
+from backend.apply.filler import Result
+from backend.apply.forms import ApplyError, SiteName
+from backend.apply.session import PreparedForm, open_form, prepare_form
+from backend.apply.sites import find_job
+from backend.batch.prepare import start_workers
+from backend.batch.store import (
+    BatchError,
+    BatchView,
+    SharedAnswer,
+    add_jobs,
+    change_batch,
+    give_answers,
+    load_batch,
+    prepare_again,
+    view_batch,
 )
-from backend.apply.saved import ANSWERS_PATH, load_answers, save_answers
-from backend.apply.sites import SITES, find_job
 from backend.jobs.search import (
     Company,
     CompanyMatch,
@@ -51,7 +57,6 @@ from backend.jobs.search import (
 from backend.llm.client import LLMError
 from backend.profile.build import (
     PROFILE_PATH,
-    RESUME_PATH,
     ProfileError,
     load_markdown,
     load_profile,
@@ -67,7 +72,14 @@ FRONTEND = Path(__file__).parents[2] / "frontend" / "dist"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
-app = FastAPI(title="NextLeap")
+
+@asynccontextmanager
+async def _work_on_batch(app: FastAPI) -> AsyncIterator[None]:
+    start_workers()
+    yield
+
+
+app = FastAPI(title="NextLeap", lifespan=_work_on_batch)
 
 
 class ProfileView(Profile):
@@ -97,17 +109,6 @@ class JobLink(BaseModel):
     anyway: bool = False
 
 
-class FormQuestion(Question, Answer):
-    """A question on a form with the answer NextLeap suggests."""
-
-
-class PreparedForm(BaseModel):
-    job: Job
-    url: str
-    questions: list[FormQuestion]
-    warning: str
-
-
 class FormAnswers(BaseModel):
     site: SiteName = "greenhouse"
     company: str
@@ -131,6 +132,17 @@ class JobsView(BaseModel):
     unreachable: list[str]
     hidden: int
     jobs: list[ListedJob]
+    # The ones already in the batch, as "company/id".
+    batched: list[str]
+
+
+class JobKey(BaseModel):
+    company: str
+    id: str
+
+
+class Reviewing(BaseModel):
+    reviewing: bool
 
 
 class CompanyNames(BaseModel):
@@ -158,6 +170,7 @@ def _add_error_handler(error: type[Exception], status: int) -> None:
 
 _add_error_handler(ApplicationsError, 500)
 _add_error_handler(ApplyError, 422)
+_add_error_handler(BatchError, 422)
 _add_error_handler(ExtractionError, 422)
 _add_error_handler(JobsError, 422)
 _add_error_handler(LLMError, 502)
@@ -209,44 +222,19 @@ def suggest_profile_roles() -> ProfileView:
 def read_application(request: JobLink) -> PreparedForm:
     """Read a job's form and suggest an answer to each question."""
     profile = _saved_profile()
-    form = _read_new_form(*find_job(request.link), profile, request.anyway)
-    answers, warning = prepare(
-        form,
-        profile,
-        load_markdown(),
-        load_answers(ANSWERS_PATH),
-        RESUME_PATH.exists(),
-    )
-    return PreparedForm(
-        job=form.job,
-        url=_form_url(form.job),
-        questions=[
-            FormQuestion(**question.model_dump(), **answers[question.id].model_dump())
-            for question in form.questions
-        ],
-        warning=warning,
-    )
+    return prepare_form(*find_job(request.link), profile, request.anyway)
 
 
 @app.post("/api/applications/fill")
 def fill_application(request: FormAnswers) -> Result:
     """Save the answers, then open the filled form for the user to submit."""
-    profile = _saved_profile()
-    form = _read_new_form(
-        request.site, request.company, request.job_id, profile, request.anyway
-    )
-    check_answers(form, request.answers)
-    _remember(form, profile, request.answers)
-    name = "_".join((profile.personal.name or "").split())
-    return open_filled_form(
-        Task(
-            form=form,
-            url=_form_url(form.job),
-            answers=request.answers
-            | {q.id: ["Your resume"] for q in form.questions if is_resume(q)},
-            resume=RESUME_PATH,
-            resume_name=f"{name}_Resume.pdf" if name else "Resume.pdf",
-        )
+    return open_form(
+        request.site,
+        request.company,
+        request.job_id,
+        _saved_profile(),
+        request.answers,
+        request.anyway,
     )
 
 
@@ -276,6 +264,78 @@ def download_applications() -> Response:
     )
 
 
+@app.get("/api/batch")
+def get_batch() -> BatchView:
+    return view_batch(_saved_profile().updated_at)
+
+
+@app.post("/api/batch")
+def add_to_batch(keys: Annotated[list[JobKey], Field(max_length=50)]) -> BatchView:
+    """Prepare the forms of jobs from the last search."""
+    found = {(job.company, job.id): job for job in load_search().jobs}
+    chosen = [found.get((key.company, key.id)) for key in keys]
+    jobs = [job for job in chosen if job]
+    if len(jobs) < len(keys):
+        raise BatchError("Some jobs aren't in your list anymore. Reload the page.")
+    add_jobs(jobs)
+    return get_batch()
+
+
+@app.delete("/api/batch")
+def clear_batch() -> BatchView:
+    with change_batch() as batch:
+        batch.items = []
+        batch.reviewing = False
+    return get_batch()
+
+
+@app.put("/api/batch/answers")
+def answer_batch(answers: list[SharedAnswer]) -> BatchView:
+    give_answers(answers)
+    return get_batch()
+
+
+@app.put("/api/batch/again")
+def prepare_batch_again() -> BatchView:
+    prepare_again(_saved_profile().updated_at)
+    return get_batch()
+
+
+@app.put("/api/batch/reviewing")
+def review_batch(change: Reviewing) -> BatchView:
+    """Start or stop opening the ready forms one after another."""
+    with change_batch() as batch:
+        batch.reviewing = change.reviewing
+    return get_batch()
+
+
+@app.put("/api/batch/{company}/{job_id}/{action}")
+def change_batch_job(
+    company: str, job_id: str, action: Literal["again", "open", "skip", "unskip"]
+) -> BatchView:
+    with change_batch() as batch:
+        item = batch.find(company, job_id)
+        if item.stage in ("preparing", "opening"):
+            raise BatchError("NextLeap is working on this job. Wait a moment.")
+        match action:
+            case "again":
+                item.stage, item.reason, item.opened = "waiting", "", False
+            case "open":
+                if item.stage != "prepared":
+                    raise BatchError("This form isn't prepared yet.")
+                item.wanted = True
+            case "skip" | "unskip":
+                item.skipped = action == "skip"
+    return get_batch()
+
+
+@app.delete("/api/batch/{company}/{job_id}")
+def remove_from_batch(company: str, job_id: str) -> BatchView:
+    with change_batch() as batch:
+        batch.items.remove(batch.find(company, job_id))
+    return get_batch()
+
+
 @app.get("/api/jobs")
 def get_jobs() -> JobsView:
     profile = _saved_profile()
@@ -287,6 +347,7 @@ def get_jobs() -> JobsView:
         unreachable=search.unreachable,
         hidden=len(search.hidden),
         jobs=list_found(search, load_applications(), profile),
+        batched=[f"{i.job.company}/{i.job.id}" for i in load_batch().items],
     )
 
 
@@ -317,34 +378,6 @@ def find_companies(request: CompanyNames) -> list[CompanyMatch]:
 def add_new_companies(companies: list[Company]) -> JobsView:
     add_companies(companies)
     return get_jobs()
-
-
-def _read_new_form(
-    site: SiteName, company: str, job_id: str, profile: Profile, anyway: bool
-) -> Form:
-    """Read a form, unless the user applied for this job or company recently."""
-    saved = load_applications()
-    check_same_job(saved, company, job_id)
-    form = SITES[site].read_form(company, job_id)
-    if not anyway:
-        check_company(
-            saved,
-            company,
-            form.job.company_name,
-            form.job.title,
-            profile.search.roles,
-            date.today(),
-        )
-    return form
-
-
-def _form_url(job: Job) -> str:
-    return SITES[job.site].form_url(job.company, job.id)
-
-
-def _remember(form: Form, profile: Profile, answers: dict[str, list[str]]) -> None:
-    saved = load_answers(ANSWERS_PATH)
-    save_answers(remember(form, profile, answers, saved), ANSWERS_PATH)
 
 
 def _saved_profile() -> Profile:

@@ -27,6 +27,7 @@ const JOBS: Jobs = {
   companies: 60,
   unreachable: [],
   hidden: 0,
+  batched: [],
   jobs: [
     job("1", { experience: "2+ years", skills: ["Python", "SQL"] }),
     job("2", { wait: "You planned to wait until 24 Feb 2027." }),
@@ -36,6 +37,7 @@ const JOBS: Jobs = {
 
 const fetchMock = vi.fn<typeof fetch>();
 const onApply = vi.fn();
+const onPrepare = vi.fn();
 
 beforeEach(() => vi.stubGlobal("fetch", fetchMock));
 
@@ -43,6 +45,7 @@ afterEach(() => {
   cleanup();
   fetchMock.mockReset();
   onApply.mockReset();
+  onPrepare.mockReset();
 });
 
 function reply(body: unknown, status = 200) {
@@ -51,7 +54,7 @@ function reply(body: unknown, status = 200) {
 
 function open(jobs = JOBS) {
   reply(jobs);
-  render(<JobsPage visible onApply={onApply} />);
+  render(<JobsPage visible onApply={onApply} onPrepare={onPrepare} />);
   return userEvent.setup();
 }
 
@@ -66,6 +69,28 @@ test("searches, and explains what was left out", async () => {
   expect(screen.getByText("You planned to wait until 24 Feb 2027.")).toBeTruthy();
   expect(screen.getByText("Ask for more experience (1)")).toBeTruthy();
   expect(screen.getByText("Couldn't read the jobs of: Birch")).toBeTruthy();
+});
+
+test("prepares the ticked jobs, one per company to start with", async () => {
+  const other = { company: "birch", company_name: "Birch" };
+  const jobs = [
+    job("1"),
+    job("2"),
+    job("3", other),
+    job("4", { ...other, wait: "Wait." }),
+    job("5", { company: "cedar", company_name: "Cedar" }),
+  ];
+  const user = open({ ...JOBS, jobs, batched: ["cedar/5"] });
+  await screen.findByRole("button", { name: "Prepare 2 forms" });
+  expect(screen.getByText("In your batch")).toBeTruthy();
+  await user.click(screen.getByLabelText("Prepare: Job 3 at Birch"));
+  await user.click(screen.getByLabelText("Prepare: Job 2 at Acorn"));
+  reply({});
+  await user.click(screen.getByRole("button", { name: "Prepare 2 forms" }));
+  expect(fetchMock.mock.calls[1][1]!.body).toBe(
+    '[{"company":"acorn","id":"1"},{"company":"acorn","id":"2"}]',
+  );
+  expect(onPrepare).toHaveBeenCalled();
 });
 
 test("applies to and hides jobs", async () => {

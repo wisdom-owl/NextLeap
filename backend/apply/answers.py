@@ -18,7 +18,7 @@ from backend.apply.saved import (
     new_answer,
 )
 from backend.apply.suggest import suggest_answers
-from backend.llm.client import LLMError
+from backend.llm.client import LLMError, LLMLimitError
 from backend.profile.experience import parse_month
 from backend.profile.schema import Profile
 from backend.profile.words import plain_words
@@ -121,8 +121,12 @@ def prepare(
     markdown: str,
     saved: dict[str, SavedAnswer],
     has_resume_file: bool,
+    patient: bool = False,
 ) -> tuple[dict[str, Answer], str]:
-    """Return an answer for every question id, and a warning if the AI didn't help."""
+    """Return an answer for every question id, and a warning if the AI didn't help.
+
+    `patient` raises LLMLimitError instead, if a short wait is enough.
+    """
     facts = collect_facts(profile)
     keys = answer_keys(form)
     answers: dict[str, Answer] = {}
@@ -157,6 +161,8 @@ def prepare(
     try:
         suggestions = suggest_answers(form.job, for_ai, markdown, list(facts), usable)
     except LLMError as exc:
+        if patient and isinstance(exc, LLMLimitError) and exc.wait:
+            raise
         return answers, f"{exc} Until then, more questions than usual need you."
     for question in for_ai:
         suggestion = suggestions.get(question.id)

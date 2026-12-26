@@ -313,7 +313,8 @@ nav a[aria-current] {
   font-weight: 600;
 }
 
-.checks label {
+.checks label,
+.tick {
   display: flex;
   gap: 0.6rem;
   align-items: center;
@@ -321,7 +322,8 @@ nav a[aria-current] {
   font-weight: 400;
 }
 
-.checks input {
+.checks input,
+.tick input {
   flex: none;
   width: 1.15rem;
   min-height: 1.15rem;
@@ -399,5 +401,10 @@ nav .brand {
 
   nav .brand {
     width: 100%;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+    max-width: 45%;
   }
 }
