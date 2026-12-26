@@ -75,6 +75,7 @@ from backend.nightly.report import (
 )
 from backend.nightly.run import is_running, run_now, start_clock
 from backend.nightly.settings import (
+    CompanyUpdate,
     NightlyError,
     Schedule,
     load_settings,
@@ -182,6 +183,7 @@ class NightlyView(BaseModel):
     running: bool
     starts_with_windows: bool
     reports: list[ReportName]
+    company_update: CompanyUpdate | None
 
 
 class StartWithWindows(BaseModel):
@@ -446,6 +448,7 @@ def get_nightly() -> NightlyView:
         running=is_running(),
         starts_with_windows=starts_with_windows(),
         reports=list_reports(),
+        company_update=settings.company_update,
     )
 
 

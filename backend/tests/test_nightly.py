@@ -19,6 +19,7 @@ from backend.apply.forms import TemporaryError, closed_job
 from backend.batch import prepare
 from backend.batch.store import BATCH_PATH, load_batch
 from backend.jobs import search
+from backend.jobs.collect import CollectError
 from backend.jobs.search import FoundJob, JobsError
 from backend.nightly import run, windows
 from backend.nightly.report import Report, load_report, summary
@@ -40,6 +41,8 @@ def night(client, monkeypatch):
     monkeypatch.setattr(run, "find_jobs", MagicMock())
     monkeypatch.setattr(run, "notify", notify)
     monkeypatch.setattr(run, "_wait_for_internet", lambda: None)
+    # It would go on in the background after the test.
+    monkeypatch.setattr(run, "update_companies", MagicMock())
 
     def prepare_all(*args):
         while prepare.prepare_next():
@@ -198,6 +201,34 @@ def test_a_damaged_batch_is_reported(night):
     BATCH_PATH.write_text("{", encoding="utf-8")
     [problem] = run_night().problems
     assert "damaged" in problem
+
+
+def test_looks_for_new_companies_once_a_week(client, monkeypatch):
+    collect = MagicMock(side_effect=CollectError("No list."))
+    monkeypatch.setattr(run, "collect_companies", collect)
+    monday = datetime(2027, 1, 4, 21).astimezone()
+
+    def update(days):
+        run.update_companies(monday + timedelta(days=days))
+        return client.get("/api/nightly").json()["company_update"]
+
+    assert update(0)["problem"] == "No list."
+    # It failed, so the next night tries again.
+    collect.side_effect = KeyError("secret")
+    assert update(1)["problem"] == "The company list could not be updated."
+    collect.side_effect = None
+    collect.return_value = 12
+    assert (update(2)["added"], update(2)["problem"]) == (12, "")
+    update(6)
+    assert collect.call_count == 3
+    update(7)
+    assert collect.call_count == 4
+
+
+def test_the_report_does_not_wait_for_the_companies(night):
+    run.run_now()
+    assert run.run_if_due(at(0, 12))
+    run.update_companies.assert_called_once_with(at(0, 12))
 
 
 def test_counts_new_jobs(night, monkeypatch):

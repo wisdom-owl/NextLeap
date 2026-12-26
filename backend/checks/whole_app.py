@@ -274,6 +274,8 @@ def _check_excel(page: Page, report: Report) -> None:
 def _check_report(page: Page, report: Report) -> None:
     # Enough to see that it works, without using up the AI's free limit.
     nightly.BATCH_SIZE = 2
+    # It would read thousands of job lists.
+    nightly.update_companies = lambda now: None
     use_real_sites()
     _open(page, "Report")
     page.get_by_label("Run every night").check()

@@ -102,6 +102,7 @@ export function ReportPage({ visible }: { visible: boolean }) {
               {GOOD_BATCH} forms for you. It never opens or submits a form by itself.
             </p>
             <p role="status">{describe(nightly)}</p>
+            <p className="meta">{describeCompanies(nightly.company_update)}</p>
           </section>
           <SettingsForm
             saved={nightly}
@@ -144,6 +145,14 @@ export function ReportPage({ visible }: { visible: boolean }) {
       )}
     </main>
   );
+}
+
+function describeCompanies(update: Nightly["company_update"]): string {
+  if (!update) return "On Mondays, it also looks for new companies that hire in India.";
+  const day = showTime(update.at);
+  return update.problem
+    ? `Looking for new companies failed on ${day}: ${update.problem} The next night tries again.`
+    : `Last looked for new companies on ${day}: ${update.added} added. It looks again every Monday.`;
 }
 
 function SettingsForm({

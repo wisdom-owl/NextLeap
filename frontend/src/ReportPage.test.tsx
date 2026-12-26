@@ -13,6 +13,7 @@ const NIGHTLY: Nightly = {
     { name: "2026-01-06-210000", made_at: "2026-01-06T21:00:00Z" },
     { name: "2026-01-05-210000", made_at: "2026-01-05T21:00:00Z" },
   ],
+  company_update: null,
 };
 
 function line(company: string, why = ""): ReportLine {
@@ -79,6 +80,22 @@ test("shows the latest report", async () => {
   expect(screen.getByRole("link", { name: "Download Excel" }).getAttribute("href")).toBe(
     "/api/reports/2026-01-06-210000/excel",
   );
+});
+
+test("says what came of the weekly look for companies", async () => {
+  nightly = {
+    ...NIGHTLY,
+    company_update: { at: "2026-01-05T21:00:00Z", added: 12, problem: "" },
+  };
+  const { unmount } = render(<ReportPage visible />);
+  expect(await screen.findByText(/12 added\. It looks again every Monday/)).toBeTruthy();
+  unmount();
+  nightly = {
+    ...NIGHTLY,
+    company_update: { at: "2026-01-05T21:00:00Z", added: 0, problem: "No list." },
+  };
+  render(<ReportPage visible />);
+  expect(await screen.findByText(/failed on .*: No list\./)).toBeTruthy();
 });
 
 test("shows an earlier report", async () => {

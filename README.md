@@ -61,14 +61,13 @@ The starting companies are in `backend/jobs/companies.json`. Most were chosen be
 job in India when the list was made, from the
 [career-ops employer registry](https://github.com/career-ops-hq/career-ops/tree/main/employers) by
 Santiago Fernández de Valderrama, licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). To add companies that started hiring in
-India since then, download that project and run this, which takes about 15 minutes:
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Companies that started hiring in India
+since then are added once a week, see [Every night](#every-night). To do it now, which takes about
+15 minutes:
 
 ```powershell
-.venv\Scripts\python -m backend.jobs.collect "C:\path\to\career-ops\employers\boards"
+.venv\Scripts\python -m backend.jobs.collect
 ```
-
-It keeps the companies already there. If it is interrupted, run it again to continue.
 
 ### Apply for a job
 
@@ -126,6 +125,11 @@ Open **Report**, tick **Run every night** and choose a time. NextLeap then:
 2. searches for new jobs
 3. adds the best ones, one per company, until 10 forms are waiting for you, and prepares them
 4. writes a report and shows a Windows notification
+
+On Mondays, or the first run after one, it then looks for new companies in the background. It
+downloads the career-ops list, checks about 12,500 public job lists for jobs in India, and adds the
+companies that have some to `data/jobs.json`. The next search includes them. The Report page shows
+how many were added, or what went wrong. If it is interrupted, the next night continues.
 
 The report says what was applied, what wasn't and why, and what would help: open questions and
 empty details. Choose **Run now** to do the same at once. A nightly run never opens a form or

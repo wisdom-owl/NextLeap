@@ -392,6 +392,8 @@ export interface Nightly {
   starts_with_windows: boolean;
   /** Newest first. */
   reports: { name: string; made_at: string }[];
+  /** The last weekly look for new companies. */
+  company_update: { at: string; added: number; problem: string } | null;
 }
 
 export interface ReportLine {

@@ -1,4 +1,7 @@
-"""Every night: try failed jobs again, find and prepare new ones, and report."""
+"""Every night: try failed jobs again, find and prepare new ones, and report.
+
+Once a week, on the first run from Monday on, also look for new companies.
+"""
 
 import logging
 import socket
@@ -18,6 +21,7 @@ from backend.batch.store import (
     suggest_jobs,
     try_failed_again,
 )
+from backend.jobs.collect import CollectError, collect_companies, is_collecting_due
 from backend.jobs.search import JobsError, find_jobs, list_found, load_search
 from backend.nightly.report import (
     Report,
@@ -26,7 +30,7 @@ from backend.nightly.report import (
     save_report,
     summary,
 )
-from backend.nightly.settings import change_settings, load_settings
+from backend.nightly.settings import CompanyUpdate, change_settings, load_settings
 from backend.nightly.windows import notify
 from backend.profile.build import PROFILE_PATH, load_profile
 from backend.profile.schema import Profile
@@ -41,6 +45,7 @@ _ONLINE_TRIES, _ONLINE_SECONDS = 10, 15
 
 _wanted = threading.Event()
 _busy = threading.Event()
+_updating = threading.Lock()
 
 
 def start_clock() -> None:
@@ -72,6 +77,8 @@ def run_if_due(now: datetime) -> bool:
         _wait_for_internet()
         report = run_night(profile)
         notify("NextLeap", summary(report))
+        # Apart, as it takes a while and the report shouldn't wait for it.
+        threading.Thread(target=update_companies, args=(now,), daemon=True).start()
         return True
     finally:
         _busy.clear()
@@ -96,6 +103,30 @@ def run_night(profile: Profile) -> Report:
         report = Report(made_at=now, since=None, problems=list(problems))
     save_report(report)
     return report
+
+
+def update_companies(now: datetime) -> None:
+    """Add the companies that started hiring in India, if a Monday has passed."""
+    if not _updating.acquire(blocking=False):
+        return
+    try:
+        today = now.astimezone().date()
+        if not is_collecting_due(load_settings().companies_updated_on, today):
+            return
+        update = CompanyUpdate(at=now)
+        try:
+            update.added = collect_companies()
+        except (CollectError, JobsError) as exc:
+            update.problem = str(exc)
+        except Exception:
+            _log.exception("The companies could not be updated")
+            update.problem = "The company list could not be updated."
+        with change_settings() as settings:
+            settings.company_update = update
+            if not update.problem:
+                settings.companies_updated_on = today
+    finally:
+        _updating.release()
 
 
 def _try_again(run: Run, profile: Profile) -> None:
