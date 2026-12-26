@@ -73,8 +73,8 @@ def load_applications() -> Applications:
     return saved
 
 
-def add_open(application: Application) -> None:
-    """Add a job whose form was just opened, replacing an earlier attempt."""
+def add_application(application: Application) -> None:
+    """Add a job, replacing an earlier attempt."""
     with _change_list() as saved:
         earlier = saved.find(application.company, application.job_id)
         if earlier:

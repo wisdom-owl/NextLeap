@@ -293,7 +293,7 @@ def test_adding_jobs(client, world):
     add(client, "acorn", "birch")
     work()
     assert client.get("/api/jobs").json()["batched"] == ["acorn/1", "birch/1"]
-    applications.add_open(
+    applications.add_application(
         Application(
             company="acorn",
             job_id="1",

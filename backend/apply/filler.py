@@ -28,7 +28,7 @@ from pydantic import BaseModel, ValidationError
 from backend.applications.store import (
     Application,
     ApplicationsError,
-    add_open,
+    add_application,
     close_window,
     confirm_applied,
     hold_window,
@@ -205,7 +205,7 @@ def main() -> int:
     try:
         with hold_window(job.company, job.id), sync_playwright() as playwright:
             page, result = _open_and_fill(playwright, task)
-            add_open(
+            add_application(
                 Application(
                     company=job.company,
                     job_id=job.id,

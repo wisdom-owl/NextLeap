@@ -181,6 +181,7 @@ npm --prefix frontend run dev
 
 ```
 backend/            Python
+  alerts/           reads job alert emails
   api/              web API, also serves the built UI
   applications/     the list of jobs applied to, and the rules against repeats
   apply/            reads application forms, answers and fills them

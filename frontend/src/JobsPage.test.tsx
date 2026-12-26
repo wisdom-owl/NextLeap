@@ -1,7 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { FoundJob, Jobs } from "./api";
+import type { FoundJob, Jobs, LinkJob } from "./api";
 import { JobsPage } from "./JobsPage";
 
 function job(id: string, change: Partial<FoundJob> = {}): FoundJob {
@@ -29,6 +29,7 @@ const JOBS: Jobs = {
   hidden: 0,
   batched: [],
   suggested: [],
+  links: [],
   jobs: [
     job("1", { experience: "2+ years", skills: ["Python", "SQL"] }),
     job("2", { wait: "You planned to wait until 24 Feb 2027." }),
@@ -70,6 +71,32 @@ test("searches, and explains what was left out", async () => {
   expect(screen.getByText("You planned to wait until 24 Feb 2027.")).toBeTruthy();
   expect(screen.getByText("Ask for more experience (1)")).toBeTruthy();
   expect(screen.getByText("Couldn't read the jobs of 1 company")).toBeTruthy();
+});
+
+test("shows jobs from alerts, and records the ones applied for", async () => {
+  const link: LinkJob = {
+    id: "abc",
+    source: "Naukri",
+    title: "Python Developer",
+    company_name: "Birch",
+    location: "Pune",
+    experience: "2-4 Yrs",
+    url: "https://jobs.example/birch",
+    received_at: "2026-03-02T12:00:00Z",
+    wait: "",
+  };
+  const user = open({ ...JOBS, links: [link] });
+  await screen.findByRole("heading", { name: "Link only: 1 from your job alerts" });
+  expect(screen.getByRole("link", { name: "Python Developer" }).getAttribute("href")).toBe(
+    link.url,
+  );
+  expect(screen.getByText("Asks for 2-4 Yrs · From Naukri, 2 Mar 2026")).toBeTruthy();
+  reply(JOBS);
+  await user.click(
+    screen.getByRole("button", { name: "I applied: Python Developer at Birch" }),
+  );
+  expect(fetchMock.mock.lastCall?.[0]).toBe("/api/jobs/links/abc/applied");
+  await waitFor(() => expect(screen.queryByText(/Link only/)).toBeNull());
 });
 
 test("prepares the ticked jobs, starting with the suggested ones", async () => {

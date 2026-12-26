@@ -225,6 +225,19 @@ export interface FoundJob {
   wait: string;
 }
 
+/** A job from an alert email, which the user applies for on the job site. */
+export interface LinkJob {
+  id: string;
+  source: "Naukri" | "LinkedIn";
+  title: string;
+  company_name: string;
+  location: string;
+  experience: string;
+  url: string;
+  received_at: string;
+  wait: string;
+}
+
 export interface Jobs {
   searched_at: string | null;
   outdated: boolean;
@@ -232,6 +245,7 @@ export interface Jobs {
   unreachable: string[];
   hidden: number;
   jobs: FoundJob[];
+  links: LinkJob[];
   /** The ones already in the batch, as "company/id". */
   batched: string[];
   /** The best ones for the next batch. */
@@ -348,6 +362,10 @@ export function findJobs(): Promise<Jobs> {
 export function hideJob({ company, id }: FoundJob): Promise<Jobs> {
   const path = [company, id].map(encodeURIComponent).join("/");
   return request(`/api/jobs/hidden/${path}`, { method: "PUT" });
+}
+
+export function changeLink({ id }: LinkJob, action: "hide" | "applied"): Promise<Jobs> {
+  return request(`/api/jobs/links/${id}/${action}`, { method: "PUT" });
 }
 
 export function showHiddenJobs(): Promise<Jobs> {

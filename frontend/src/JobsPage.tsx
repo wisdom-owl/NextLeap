@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   addCompanies,
   addToBatch,
+  changeLink,
   type Company,
   type CompanyMatch,
   findJobs,
@@ -9,6 +10,7 @@ import {
   getJobs,
   hideJob,
   type Jobs,
+  type LinkJob,
   lookUpCompanies,
   showHiddenJobs,
   SITES,
@@ -153,6 +155,12 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
               </div>
             )}
           </section>
+          {found.links.length > 0 && (
+            <Links
+              jobs={found.links}
+              onChange={(job, action) => void run(() => changeLink(job, action))}
+            />
+          )}
           {found.jobs.length > suited.length && <LeftOut jobs={found.jobs} />}
           <AddCompanies onAdd={(companies) => run(() => addCompanies(companies))} />
         </>
@@ -232,6 +240,62 @@ function Suited({
         </label>
       )}
     </li>
+  );
+}
+
+function Links({
+  jobs,
+  onChange,
+}: {
+  jobs: LinkJob[];
+  onChange: (job: LinkJob, action: "hide" | "applied") => void;
+}) {
+  return (
+    <section>
+      <h2>Link only: {jobs.length} from your job alerts</h2>
+      <p>
+        NextLeap can't fill in these forms. Open the job, apply there, and choose I
+        applied to keep track of it.
+      </p>
+      <ul className="roles">
+        {jobs.map((job) => (
+          <li key={job.id}>
+            <div className="role-title">
+              <div>
+                <h3>
+                  <a href={job.url} target="_blank" rel="noreferrer">
+                    {job.title}
+                  </a>
+                </h3>
+                <p>{[job.company_name, job.location].filter(Boolean).join(", ")}</p>
+              </div>
+              <div className="actions">
+                <button
+                  type="button"
+                  aria-label={`I applied: ${job.title} at ${job.company_name}`}
+                  onClick={() => onChange(job, "applied")}
+                >
+                  I applied
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={`Hide: ${job.title} at ${job.company_name}`}
+                  onClick={() => onChange(job, "hide")}
+                >
+                  Hide
+                </button>
+              </div>
+            </div>
+            <p className="meta">
+              {job.experience ? `Asks for ${job.experience}` : "Experience not stated"} ·
+              From {job.source}, {showDay(job.received_at)}
+            </p>
+            {job.wait && <p className="notice warning">{job.wait}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

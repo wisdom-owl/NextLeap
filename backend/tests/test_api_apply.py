@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.api import app as api
-from backend.applications.store import Application, add_open
+from backend.applications.store import Application, add_application
 from backend.apply import greenhouse, session
 from backend.apply.filler import Result
 from backend.apply.forms import ApplyError, Posting
@@ -99,7 +99,7 @@ def test_needs_a_profile_and_explains_bad_links(client, monkeypatch):
 
 
 def applied_to(job_id, title):
-    add_open(
+    add_application(
         Application(
             company="practice",
             job_id=job_id,

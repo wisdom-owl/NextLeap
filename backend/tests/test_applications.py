@@ -18,7 +18,7 @@ from backend.applications.store import (
     Applications,
     ApplicationsError,
     Limits,
-    add_open,
+    add_application,
     close_window,
     confirm_applied,
     hold_window,
@@ -55,7 +55,7 @@ def statuses():
 
 def test_form_is_open_while_its_window_is(folder):
     with hold_window("acorn", "1"):
-        add_open(job())
+        add_application(job())
         assert statuses() == ["open"]
         with (
             pytest.raises(ApplicationsError, match="already open"),
@@ -67,7 +67,7 @@ def test_form_is_open_while_its_window_is(folder):
 
 
 def test_lost_window_is_never_assumed_applied():
-    add_open(job())
+    add_application(job())
     assert statuses() == ["unsure"]
     set_status("acorn", "1", "applied")
     assert statuses() == ["applied"]
@@ -75,7 +75,7 @@ def test_lost_window_is_never_assumed_applied():
 
 def test_confirmation_is_kept_when_the_window_closes():
     with hold_window("acorn", "1"):
-        add_open(job())
+        add_application(job())
         confirm_applied("acorn", "1")
         close_window("acorn", "1", "not_submitted")
     saved = load_applications().applications[0]
@@ -84,15 +84,15 @@ def test_confirmation_is_kept_when_the_window_closes():
 
 
 def test_second_attempt_replaces_the_first():
-    add_open(job(status="not_submitted"))
-    add_open(job("2", status="not_submitted"))
-    add_open(job(status="applied"))
+    add_application(job(status="not_submitted"))
+    add_application(job("2", status="not_submitted"))
+    add_application(job(status="applied"))
     assert statuses() == ["not_submitted", "applied"]
 
 
 def test_windows_saving_at_once_lose_nothing():
     with ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda n: add_open(job(str(n), "applied")), range(20)))
+        list(pool.map(lambda n: add_application(job(str(n), "applied")), range(20)))
     assert len(load_applications().applications) == 20
 
 

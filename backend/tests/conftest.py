@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from backend.api import app as api
 from backend.applications import store as applications
-from backend.applications.store import Application, add_open, close_window
+from backend.applications.store import Application, add_application, close_window
 from backend.apply import greenhouse, session, web
 from backend.apply.filler import Result
 from backend.apply.forms import ApplyError, Form, Job, Question
@@ -167,7 +167,7 @@ def world(monkeypatch):
         job = task.form.job
         world.tasks.append(task)
         world.open.add((job.company, job.id))
-        add_open(
+        add_application(
             Application(
                 company=job.company,
                 job_id=job.id,
