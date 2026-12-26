@@ -40,7 +40,8 @@ so check them before searching.
 ### Find jobs
 
 Open **Jobs** and choose **Find jobs**. NextLeap reads the public job lists of the companies it
-knows on Greenhouse and shows the jobs that suit you:
+knows and shows the jobs that suit you. It can read companies that use Greenhouse, Lever or Ashby
+for their applications. A job is shown if:
 
 - the title matches one of your roles on the Profile page, or its similar titles
 - it is in one of your preferred locations, or anywhere in your country if you gave none
@@ -48,20 +49,24 @@ knows on Greenhouse and shows the jobs that suit you:
 - it asks for at most 1 year more experience than you have, or doesn't say
 
 These are fixed rules, without AI, and nothing about you is sent. The jobs that were left out are
-listed below with the reason. **Add companies** takes names or job links, one per line. Check that
-each company found is the one you meant. The starting companies are in
-`backend/jobs/companies.json`, and your results are in `data/jobs.json`.
+listed below with the reason. **Add companies** takes names or job links, one per line, and looks
+in all three systems. Check that each company found is the one you meant. The starting companies
+are in `backend/jobs/companies.json`, and your results are in `data/jobs.json`.
 
 ### Apply for a job
 
-1. Choose **Apply** next to a job, or open **Apply**, paste a job link and choose **Read form**. Links from greenhouse.io work, and
-   links on a company's own site that contain `gh_jid=`.
+1. Choose **Apply** next to a job, or open **Apply**, paste a job link and choose **Read form**.
+   Links from greenhouse.io, jobs.lever.co and jobs.ashbyhq.com work, and links on a company's
+   own site that contain `gh_jid=`.
 2. Answer what is under **Needs you**, and look over **Please check**.
 3. Choose **Fill form**. A new Edge window opens with the form filled in and your resume attached.
-4. Review it, accept the agreements, solve the CAPTCHA if there is one, and press Submit.
+4. Fill in anything NextLeap lists as left for you.
+5. Review it, accept the agreements, solve the CAPTCHA if there is one, and press Submit.
 
 NextLeap never presses Submit. Your resume file goes to the company's form as soon as it is
-attached, which is how these forms work; the rest is sent when you submit.
+attached, which is how these forms work. On Greenhouse and Lever the rest is sent when you submit.
+**Ashby's form sends each answer to Ashby as soon as it is filled in**, whoever types it. The
+company gets your application only when you submit.
 
 Your answers are kept in `data/answers.json` for the next form. Answers about one company are used
 only for that company, and answers about work permission or location only for jobs in the same
@@ -89,9 +94,9 @@ change both numbers on the page. Jobs that are "Not submitted" don't count.
 The app can only be opened on this computer.
 
 **Privacy:** the resume text is sent to Groq to be sorted into fields and to suggest roles. Your
-name, email, phone number and links are replaced with placeholders first. Your city, employers, projects and
-education are sent. When you apply, the form's questions and the wording of questions you answered
-before are sent too, but not your saved answers, pay or other details.
+name, email, phone number and links are replaced with placeholders first. Your city, employers,
+projects and education are sent. When you apply, the form's questions and the wording of questions you
+answered before are sent too, but not your saved answers, pay or other details.
 
 Scanned and password-protected PDFs are not supported.
 
@@ -119,6 +124,7 @@ backend/            Python
   api/              web API, also serves the built UI
   applications/     the list of jobs applied to, and the rules against repeats
   apply/            reads application forms, answers and fills them
+  checks/           checks of the running app, started by hand
   jobs/             finds jobs that suit the user
   llm/              talks to the AI model
   profile/          resume to profile data
@@ -144,6 +150,19 @@ Run these before committing:
 npm --prefix frontend test
 npm --prefix frontend run build
 ```
+
+Two more checks use the running app, as a made-up person in a temporary folder. They never touch
+`data/` and never send an application:
+
+```powershell
+.venv\Scripts\python -m backend.checks.whole_app       # resume to submitted, about 3 minutes
+.venv\Scripts\python -m backend.checks.real_forms 3    # 3 real forms per system, 1-2 minutes
+```
+
+`whole_app` needs the AI key and reads the real job lists, but fills in practice forms on this
+computer. Edge windows open and close by themselves while it runs. `real_forms` picks jobs at
+random, or takes job links instead of a number, and blocks everything that would be sent. Add a
+system to check only that one: `real_forms 10 lever`.
 
 `ruff check --fix .` and `ruff format .` fix most style problems for you.
 

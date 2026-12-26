@@ -4,7 +4,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from backend.apply.greenhouse import Job, Question
+from backend.apply.forms import Job, Question
 from backend.llm.client import generate_json
 from backend.profile.contact import hide_contact
 from backend.profile.parser import appears_in, remove_markdown

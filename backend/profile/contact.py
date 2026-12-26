@@ -13,7 +13,16 @@ _LINK = re.compile(
 )
 _PHONE = re.compile(r"(?:tel:)?(\+?\(?\d[\d \t().-]{8,}\d)")
 _FIRST_HEADING = re.compile(r"^(#+)[ \t]+(.+)$", re.MULTILINE)
-_NOT_A_NAME = {"resume", "résumé", "cv", "curriculum vitae"}
+_NOT_A_NAME = re.compile(
+    r"resume|résumé|cv|curriculum|vitae|experience|employment|history|education|skills"
+    r"|projects|summary|objective|profile|about|contact|achievements|awards"
+    r"|certifications|languages|interests|publications",
+    re.IGNORECASE,
+)
+# Two to four words, each starting with a capital or being an initial.
+_BOLD_NAME = re.compile(
+    r"\*\*((?:[^\W\d_a-z][\w'’.-]*)(?: [^\W\d_a-z][\w'’.-]*){1,3})\*\*"
+)
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,12 @@ def _find_name(markdown: str) -> str | None:
     heading = _FIRST_HEADING.search(markdown)
     if not heading or heading[1] != "#":
         return None
-    name = re.sub(r"</?u>|[*_]", "", heading[2]).strip()
-    looks_like_name = name.lower() not in _NOT_A_NAME and not re.search(r"\d", name)
-    return name if name and looks_like_name else None
+    title = re.sub(r"</?u>|[*_]", "", heading[2]).strip()
+    # Some PDFs run the name into the contact line above the first section.
+    above = _BOLD_NAME.findall(markdown[: heading.start()])
+    return next((name for name in (title, *above) if _could_be_name(name)), None)
+
+
+def _could_be_name(text: str) -> bool:
+    is_section = any(_NOT_A_NAME.fullmatch(word.strip(":")) for word in text.split())
+    return bool(text) and not is_section and not re.search(r"\d", text)

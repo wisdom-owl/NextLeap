@@ -58,3 +58,24 @@ def test_ordinary_numbers_are_not_phones(text):
 )
 def test_name_is_not_guessed(text):
     assert hide_contact(text).first("NAME") is None
+
+
+@pytest.mark.parametrize("title", ["Experience", "Work Experience", "SKILLS:"])
+def test_section_title_is_not_a_name(title):
+    hidden = hide_contact(f"Pune, India\n\n# **{title}**\n\nAcme")
+
+    assert hidden.first("NAME") is None
+    assert title in hidden.text
+
+
+def test_name_in_bold_above_the_first_section_is_hidden():
+    hidden = hide_contact("Pune | GitHub **Asha Rao**\n\n# **Experience**\n\nAsha Rao")
+
+    assert hidden.first("NAME") == "Asha Rao"
+    assert "Asha" not in hidden.text
+
+
+def test_other_bold_text_is_not_a_name():
+    hidden = hide_contact("**Python developer, Pune**\n\n# **Experience**")
+
+    assert hidden.first("NAME") is None

@@ -23,6 +23,8 @@ _SENIOR = {
     *("senior", "sr", "staff", "principal", "lead", "manager", "director", "head"),
     *("architect", "vp", "president", "distinguished", "fellow", "chief", "iii", "iv"),
 }
+# "Software Engineer, Test Automation" is another job than "Software Engineer".
+_OTHER_WORK = {"test", "testing", "qa", "gtm", "sales"}
 _SAME_CITIES = [
     {"bengaluru", "bangalore"},
     {"gurugram", "gurgaon"},
@@ -121,6 +123,8 @@ def title_mismatch(title: str, wishes: Wishes) -> Reason | None:
     # "Member of Technical Staff" is an ordinary engineer.
     plain = plain_words(title).replace("technical staff", "")
     level = set(plain.split()) - role
+    if level & _OTHER_WORK and not role & _OTHER_WORK:
+        return "role"
     if level & _BEGINNER:
         return "level"
     is_senior = wishes.months is not None and wishes.months >= _SENIOR_MONTHS

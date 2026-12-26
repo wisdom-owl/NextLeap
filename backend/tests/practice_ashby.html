@@ -1,0 +1,109 @@
+<!doctype html>
+<!-- A made-up form with the same data and controls as an Ashby form. -->
+<meta charset="utf-8" />
+<title>Backend Engineer @ Practice Co</title>
+<script>window.__appData = {"organization": {"name": "Practice Co"}};</script>
+<main></main>
+<script id="form" type="application/json">{
+  "title": "Backend Engineer ", "locationName": "Pune", "locationAddress": null, "secondaryLocationNames": ["Bengaluru"],
+  "descriptionHtml": "<p>Build APIs.</p><p>2+ years of experience.</p>",
+  "applicationForm": {"sections": [
+    {"isHidden": null, "fieldEntries": [
+      {"isRequired": true, "isHidden": null, "descriptionHtml": "<p>As on your ID</p>", "field": {"path": "_systemfield_name", "type": "String", "title": "Legal Name"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "_systemfield_email", "type": "Email", "title": "Email"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "p1", "type": "Phone", "title": "Phone number"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "_systemfield_location", "type": "Location", "title": "Where are you located?"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "_systemfield_resume", "type": "File", "title": "Resume"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "n1", "type": "Number", "title": "Current notice period (in days)"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "n2", "type": "Number", "title": "Current CTC"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "d1", "type": "Date", "title": "When can you start?"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "b1", "type": "Boolean", "title": "Do you need a visa?"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "r1", "type": "ValueSelect", "title": "Which city suits you?", "selectableValues": [{"label": "Pune", "value": "x"}, {"label": "Delhi", "value": "y"}]}},
+      {"isRequired": false, "isHidden": null, "descriptionHtml": null, "field": {"path": "s1", "type": "ValueSelect", "title": "How did you hear about us?", "selectableValues": [{"label": "LinkedIn", "value": "l"}, {"label": "A friend", "value": "f"}]}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "c1", "type": "MultiValueSelect", "title": "Tools you use", "selectableValues": [{"label": "Git", "value": "g"}, {"label": "Docker", "value": "d"}, {"label": "Excel", "value": "e"}]}},
+      {"isRequired": false, "isHidden": null, "descriptionHtml": null, "field": {"path": "t1", "type": "LongText", "title": "Anything else?"}},
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "x1", "type": "Score", "title": "Rate your SQL"}},
+      {"isRequired": false, "isHidden": null, "descriptionHtml": null, "field": {"path": "x2", "type": "Score", "title": "Rate your Go"}},
+      {"isRequired": true, "isHidden": true, "descriptionHtml": null, "field": {"path": "h1", "type": "String", "title": "Hidden"}}
+    ]},
+    {"isHidden": true, "fieldEntries": [
+      {"isRequired": true, "isHidden": null, "descriptionHtml": null, "field": {"path": "h2", "type": "String", "title": "Hidden too"}}
+    ]}
+  ]}
+}</script>
+<script>
+  const main = document.querySelector("main");
+  const job = JSON.parse(document.getElementById("form").textContent);
+  const jobId = location.pathname.split("/").at(-2);
+  const send = (operation, variables) =>
+    fetch(`/api/non-user-graphql?op=${operation}`, { method: "POST", body: JSON.stringify({ variables }) });
+
+  // Every answer is sent at once, as on Ashby.
+  const save = (path, value) => location.protocol !== "file:" && send("ApiSetFormValue", { path, value });
+
+  function searchable(input, options, choose) {
+    const list = document.createElement("div");
+    input.setAttribute("role", "combobox");
+    input.after(list);
+    input.oninput = () => setTimeout(() => {
+      const found = options.filter((name) => name.toLowerCase().includes(input.value.toLowerCase()));
+      list.replaceChildren(...found.map((name) => {
+        const option = document.createElement("div");
+        option.setAttribute("role", "option");
+        option.textContent = name;
+        option.onclick = () => { input.value = name; list.replaceChildren(); choose(name); };
+        return option;
+      }));
+    }, 150);
+  }
+
+  for (const { field, isHidden } of job.applicationForm.sections[0].fieldEntries) {
+    if (isHidden) continue;
+    const entry = document.createElement("div");
+    entry.dataset.fieldPath = field.path;
+    entry.innerHTML = `<label for="${field.path}">${field.title}</label>`;
+    const input = document.createElement(field.type === "LongText" ? "textarea" : "input");
+    input.id = field.path;
+    input.onchange = () => save(field.path, input.value);
+    const choices = (field.selectableValues ?? []).map(({ label }) => label);
+    if (field.type === "Boolean") {
+      for (const option of ["yes", "no"]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.option = option;
+        button.textContent = option;
+        button.onclick = () => { button.setAttribute("aria-pressed", "true"); save(field.path, option === "yes"); };
+        entry.append(button);
+      }
+    } else if (field.path === "r1" || field.type === "MultiValueSelect") {
+      const type = field.path === "r1" ? "radio" : "checkbox";
+      entry.innerHTML += choices.map((label, n) =>
+        `<input type="${type}" name="${field.path}" id="${field.path}-${n}"><label for="${field.path}-${n}">${label}</label>`).join("");
+    } else {
+      entry.append(input);
+      if (field.type === "Phone") {
+        entry.insertAdjacentHTML("beforeend", `<label><input type="radio" name="smsConsent">Yes, text me</label>
+          <label><input type="radio" name="smsConsent">No</label>`);
+      }
+      if (field.type === "Number") input.type = "number";
+      if (field.type === "ValueSelect") searchable(input, choices, (name) => save(field.path, name));
+      if (field.type === "Location") {
+        searchable(input, ["Pune, Texas, United States", "Pune, Maharashtra, India", "Bengaluru, Karnataka, India", "Norway"], (name) => save(field.path, name));
+      }
+      if (field.type === "File") {
+        input.type = "file";
+        const name = document.createElement("p");
+        entry.append(name);
+        input.onchange = () => setTimeout(() => { name.textContent = input.files[0].name; }, 200);
+      }
+    }
+    main.append(entry);
+  }
+  const submit = document.createElement("button");
+  submit.textContent = "Submit Application";
+  submit.onclick = async () => {
+    const reply = await send("ApiSubmitSingleApplicationFormAction", { jobPostingId: jobId });
+    if (reply.ok) main.textContent = "Success";
+  };
+  main.append(submit);
+</script>

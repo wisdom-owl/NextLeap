@@ -24,16 +24,16 @@ from backend.applications.store import (
 )
 from backend.apply.answers import Answer, check_answers, prepare, remember
 from backend.apply.filler import Result, Task, open_filled_form
-from backend.apply.greenhouse import (
+from backend.apply.forms import (
     ApplyError,
     Form,
     Job,
     Question,
-    find_job,
-    form_url,
-    read_form,
+    SiteName,
+    is_resume,
 )
 from backend.apply.saved import ANSWERS_PATH, load_answers, save_answers
+from backend.apply.sites import SITES, find_job
 from backend.jobs.search import (
     Company,
     CompanyMatch,
@@ -109,6 +109,7 @@ class PreparedForm(BaseModel):
 
 
 class FormAnswers(BaseModel):
+    site: SiteName = "greenhouse"
     company: str
     job_id: str
     # By question id.
@@ -218,7 +219,7 @@ def read_application(request: JobLink) -> PreparedForm:
     )
     return PreparedForm(
         job=form.job,
-        url=form_url(form.job.company, form.job.id),
+        url=_form_url(form.job),
         questions=[
             FormQuestion(**question.model_dump(), **answers[question.id].model_dump())
             for question in form.questions
@@ -231,15 +232,18 @@ def read_application(request: JobLink) -> PreparedForm:
 def fill_application(request: FormAnswers) -> Result:
     """Save the answers, then open the filled form for the user to submit."""
     profile = _saved_profile()
-    form = _read_new_form(request.company, request.job_id, profile, request.anyway)
+    form = _read_new_form(
+        request.site, request.company, request.job_id, profile, request.anyway
+    )
     check_answers(form, request.answers)
     _remember(form, profile, request.answers)
     name = "_".join((profile.personal.name or "").split())
     return open_filled_form(
         Task(
             form=form,
-            url=form_url(form.job.company, form.job.id),
-            answers=request.answers | {"resume": ["Your resume"]},
+            url=_form_url(form.job),
+            answers=request.answers
+            | {q.id: ["Your resume"] for q in form.questions if is_resume(q)},
             resume=RESUME_PATH,
             resume_name=f"{name}_Resume.pdf" if name else "Resume.pdf",
         )
@@ -315,11 +319,13 @@ def add_new_companies(companies: list[Company]) -> JobsView:
     return get_jobs()
 
 
-def _read_new_form(company: str, job_id: str, profile: Profile, anyway: bool) -> Form:
+def _read_new_form(
+    site: SiteName, company: str, job_id: str, profile: Profile, anyway: bool
+) -> Form:
     """Read a form, unless the user applied for this job or company recently."""
     saved = load_applications()
     check_same_job(saved, company, job_id)
-    form = read_form(company, job_id)
+    form = SITES[site].read_form(company, job_id)
     if not anyway:
         check_company(
             saved,
@@ -330,6 +336,10 @@ def _read_new_form(company: str, job_id: str, profile: Profile, anyway: bool) ->
             date.today(),
         )
     return form
+
+
+def _form_url(job: Job) -> str:
+    return SITES[job.site].form_url(job.company, job.id)
 
 
 def _remember(form: Form, profile: Profile, answers: dict[str, list[str]]) -> None:

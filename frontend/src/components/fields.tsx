@@ -8,7 +8,7 @@ interface FieldProps<T> {
 }
 
 interface TextFieldProps extends FieldProps<string | null> {
-  type?: "text" | "email" | "tel";
+  type?: "text" | "email" | "tel" | "number" | "date";
   autoComplete?: string;
 }
 
@@ -25,6 +25,7 @@ export function TextField({
       label={label}
       hint={hint}
       type={type}
+      step={type === "number" ? "any" : undefined}
       autoComplete={autoComplete}
       value={value ?? ""}
       onChange={(event) => onChange(event.target.value)}

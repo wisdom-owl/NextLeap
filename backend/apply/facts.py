@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-from backend.apply.greenhouse import Question
+from backend.apply.forms import Question
 from backend.profile.experience import months_worked, parse_month
 from backend.profile.schema import Profile
 from backend.profile.words import plain_words
@@ -88,6 +88,10 @@ def country_of(place: str) -> str:
 
 def fit(question: Question, fact: Fact) -> list[str]:
     """Return the fact as an answer to the question, or nothing if none fits."""
+    if question.kind == "number":
+        return _as_number(question, fact)
+    if question.kind == "date":
+        return []
     if question.kind not in ("choice", "choices"):
         return [fact.text]
     value = plain_words(fact.text)
@@ -105,6 +109,16 @@ def fit(question: Question, fact: Fact) -> list[str]:
         matches = []
     # Two fitting options, such as "0-2" and "2-3" for 2, are the user's to settle.
     return matches if len(matches) == 1 else []
+
+
+def _as_number(question: Question, fact: Fact) -> list[str]:
+    """Return the fact as a bare number. Pay is left out, as its unit isn't clear."""
+    if fact.number is None:
+        return []
+    number = fact.number
+    if "month" in question.label.casefold():
+        number = number / 30 if fact.unit == "days" else number * 12
+    return [f"{round(number, 1):g}"]
 
 
 def _covers(option: str, fact: Fact) -> bool:

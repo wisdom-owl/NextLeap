@@ -6,8 +6,10 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from backend.apply.controls import is_number
 from backend.apply.facts import Fact, collect_facts, fit, is_working
-from backend.apply.greenhouse import ApplyError, Form, Question, find_school
+from backend.apply.forms import ApplyError, Form, Question, is_resume
+from backend.apply.greenhouse import find_school
 from backend.apply.saved import (
     SavedAnswer,
     answer_keys,
@@ -35,7 +37,7 @@ class Answer(BaseModel):
 _CONSENT = re.compile(
     r"\b(i|you|and) (hereby )?(agree|acknowledge|understand|consent|certify|confirm|"
     r"affirm|accept)\b|\byour (agreement|consent|acknowledgement)\b|confirm receipt|"
-    r"by (clicking|checking|submitting)",
+    r"by (clicking|checking|selecting|submitting)",
     re.IGNORECASE,
 )
 # Questions the AI must never answer. It may still point to the user's own answer.
@@ -55,7 +57,8 @@ _OTHER_PAY = re.compile(
     re.IGNORECASE,
 )
 _CHANGES_OVER_TIME = re.compile(
-    r"\b(ctc|salary|pay|compensation|notice|experience|current\w*)\b", re.IGNORECASE
+    r"\b(ctc|salary|pay|compensation|notice|experience|current\w*|start|join)\b",
+    re.IGNORECASE,
 )
 _WORKED_HERE = re.compile(
     r"\b(work|worked|employed|employee|employment|contracted|consulted)\b",
@@ -63,6 +66,7 @@ _WORKED_HERE = re.compile(
 )
 
 _BY_ID = {
+    "full_name": "full_name",
     "first_name": "first_name",
     "last_name": "last_name",
     "preferred_name": "first_name",
@@ -74,20 +78,26 @@ _BY_ID = {
     "title-0": "latest_job_title",
 }
 # Changed on the Profile page, so a form never keeps an old phone number.
-_NOT_SAVED = {"first_name", "last_name", "email", "phone"}
+_NOT_SAVED = {"full_name", "first_name", "last_name", "email", "phone"}
 
 _YOUR = r"(what is |what s |who is |where is )?(the name of )?(your )?"
 _NOW = r"current( or (previous|most recent|last))? "
 # Wordings common enough to recognise without the AI. The last item says if the
 # user should still check the answer.
 _BY_WORDING = [
+    (r"(phone|mobile)( number)?", "phone", False),
+    (_YOUR + r"preferred name( if applicable)?", "first_name", False),
     (r"linkedin( profile)?( url| link)?", "linkedin", False),
-    (r"github( profile)?( url| link)?", "github", False),
+    (r"github( profile| other)?( url| link)?", "github", False),
     (r"(personal )?(website|portfolio)( url| link)?", "website", False),
-    (_YOUR + _NOW + r"(company|employer)( name)?", "latest_employer", False),
+    (
+        _YOUR + _NOW + r"(company|employer)( employer)?( name)?",
+        "latest_employer",
+        False,
+    ),
     (_YOUR + _NOW + r"(job )?(title|role|designation)", "latest_job_title", False),
     (
-        _YOUR + r"current location|where are you currently located",
+        _YOUR + r"current location|where are you (currently )?located",
         "current_location",
         False,
     ),
@@ -119,7 +129,7 @@ def prepare(
     unknown = []
     for question in form.questions:
         answer = _known_answer(question, form, profile, facts, saved, keys)
-        if question.id == "resume" and has_resume_file:
+        if is_resume(question) and has_resume_file:
             answer = Answer(values=["Your resume"], status="ready")
         if answer:
             answers[question.id] = answer
@@ -132,7 +142,7 @@ def prepare(
     for_ai = [
         q
         for q in unknown
-        if q.kind not in ("file", "search")
+        if q.kind not in ("file", "search", "date", "other")
         and q.id.startswith("question_")
         and not follows_another(q)
         and not _asks_for_fact(q)
@@ -157,7 +167,11 @@ def prepare(
         elif suggestion.source:
             item = saved[suggestion.source]
             answer = _from_saved_like(question, item, keys[question.id][1])
-        elif _ONLY_THE_USER.search(_text(question)):
+        elif (
+            _ONLY_THE_USER.search(_text(question))
+            or question.kind == "number"
+            and not all(map(is_number, suggestion.answers))
+        ):
             answer = None
         else:
             answer = Answer(
@@ -184,7 +198,7 @@ def remember(
     keys = answer_keys(form)
     updated = dict(saved)
     for question in form.questions:
-        if question.id in _NOT_SAVED or question.kind in ("file", "consent"):
+        if question.id in _NOT_SAVED or question.kind in ("file", "consent", "other"):
             continue
         key, used_for = keys[question.id]
         values = [value for value in submitted.get(question.id, []) if value.strip()]
@@ -215,7 +229,7 @@ def _known_answer(
     saved: dict[str, SavedAnswer],
     keys: dict[str, tuple[str, str]],
 ) -> Answer | None:
-    if _is_consent(question):
+    if question.kind == "other" or _is_consent(question):
         return Answer(status="form")
     from_profile = _from_profile(question, form, profile, facts)
     item = saved.get(keys[question.id][0])
@@ -254,6 +268,10 @@ def _from_profile(
     if mentions_company(question, form) and _WORKED_HERE.search(question.label):
         return _never_worked_here(question, form, profile)
     return None
+
+
+def _is_wrong_kind(question: Question, values: list[str]) -> bool:
+    return question.kind == "number" and not all(is_number(value) for value in values)
 
 
 def _asks_for_fact(question: Question) -> bool:
@@ -407,7 +425,7 @@ def _still_offered(question: Question, item: SavedAnswer) -> bool:
 
 
 def _unanswered(question: Question) -> Answer:
-    if question.id == "resume":
+    if is_resume(question):
         note = "Upload your resume once more on the Profile page."
         return Answer(status="ask", note=note)
     note = "Add it on the Profile page to have it on every form."

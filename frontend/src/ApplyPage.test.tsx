@@ -20,7 +20,7 @@ function question(id: string, change: Partial<Question>): Question {
 }
 
 const FORM: PreparedForm = {
-  job: { company: "acorn", id: "42", company_name: "Acorn", title: "Engineer", location: "Pune" },
+  job: { site: "greenhouse", company: "acorn", id: "42", company_name: "Acorn", title: "Engineer", location: "Pune" },
   url: "https://example.com/form",
   questions: [
     question("Email", { status: "ready", values: ["asha@example.com"] }),
@@ -63,6 +63,24 @@ async function openForm(form = FORM) {
   return user;
 }
 
+test("shows what differs on an Ashby form", async () => {
+  await openForm({
+    ...FORM,
+    job: { ...FORM.job, site: "ashby" },
+    questions: [
+      question("Notice", { kind: "number" }),
+      question("Start", { kind: "date" }),
+      question("Rate your SQL", { kind: "other", status: "form" }),
+    ],
+  });
+  expect(screen.getByLabelText("Notice")).toHaveProperty("type", "number");
+  expect(screen.getByLabelText("Start")).toHaveProperty("type", "date");
+  const others = screen.getByRole("heading", { name: "Answer on the form (1)" });
+  expect(within(others.parentElement!).getByText("Rate your SQL")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: /^Accept on the form/ })).toBeNull();
+  expect(screen.getByText(/sends each answer to Ashby/)).toBeTruthy();
+});
+
 test("sorts the questions by who answers them", async () => {
   await openForm();
   expect(screen.getByRole("heading", { name: "Needs you (2)" })).toBeTruthy();
@@ -89,6 +107,7 @@ test("sends the answers, without files and agreements", async () => {
   const [url, options] = fetchMock.mock.calls[1];
   expect(url).toBe("/api/applications/fill");
   expect(JSON.parse(options!.body as string)).toEqual({
+    site: "greenhouse",
     company: "acorn",
     job_id: "42",
     anyway: false,

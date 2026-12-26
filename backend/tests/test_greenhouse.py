@@ -4,8 +4,8 @@ import httpx
 import pytest
 
 from backend.apply import greenhouse
+from backend.apply.forms import ApplyError
 from backend.apply.greenhouse import (
-    ApplyError,
     find_job,
     find_school,
     list_jobs,
@@ -21,13 +21,13 @@ def web(monkeypatch):
     """Fake responses by address, so no test reaches the internet."""
     replies = {}
 
-    def get(url, params, timeout):
+    def request(method, url, params, timeout):
         reply = replies[url]
         if isinstance(reply, Exception):
             raise reply
         return reply
 
-    monkeypatch.setattr(greenhouse.httpx, "get", get)
+    monkeypatch.setattr(httpx, "request", request)
     return replies
 
 
@@ -51,7 +51,7 @@ def test_finds_company_behind_a_link_on_its_own_site(web):
 
 @pytest.mark.parametrize("link", ["", "hello", "https://jobs.example/1", "x?gh_jid=a"])
 def test_rejects_other_links(web, link):
-    with pytest.raises(ApplyError, match="isn't a Greenhouse job link"):
+    with pytest.raises(ApplyError, match="doesn't know this kind of link"):
         find_job(link)
 
 
@@ -66,7 +66,7 @@ def test_explains_closed_jobs(web):
 
 def test_explains_no_connection_and_unknown_pages(web):
     web[greenhouse.FORM_URL] = httpx.ConnectError("no")
-    with pytest.raises(ApplyError, match="Could not reach Greenhouse"):
+    with pytest.raises(ApplyError, match="Could not reach job-boards.greenhouse.io"):
         read_form("acme", "42")
     web[greenhouse.FORM_URL] = httpx.Response(200, text="<html>New design</html>")
     with pytest.raises(ApplyError, match="can't read this form"):

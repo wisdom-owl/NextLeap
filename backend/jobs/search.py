@@ -7,17 +7,12 @@ from contextlib import AbstractContextManager
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 from backend.applications.repeat import RepeatError, check_company, check_same_job
 from backend.applications.store import Applications
-from backend.apply.greenhouse import (
-    ApplyError,
-    Posting,
-    find_job,
-    list_jobs,
-    read_description,
-)
+from backend.apply.forms import ApplyError, Posting, SiteName
+from backend.apply.sites import SITES, find_job
 from backend.files import change_file
 from backend.jobs.match import (
     Reason,
@@ -34,7 +29,7 @@ from backend.profile.schema import Profile
 
 JOBS_PATH = Path("data/jobs.json")
 _STARTING_COMPANIES = Path(__file__).with_name("companies.json")
-# Quick enough, without putting a load on Greenhouse.
+# Quick enough, without putting a load on the systems.
 _REQUESTS_AT_ONCE = 8
 
 
@@ -43,7 +38,8 @@ class JobsError(Exception):
 
 
 class Company(BaseModel):
-    # The company's name in Greenhouse links.
+    site: SiteName = "greenhouse"
+    # The company's name in the system's links.
     id: str
     name: str
 
@@ -81,6 +77,10 @@ class ListedJob(FoundJob):
     # Set if the user applied to this company recently.
     wait: str = ""
 
+    @computed_field
+    def url(self) -> str:
+        return SITES[self.site].job_url(self.company, self.id)
+
 
 def find_jobs(profile: Profile) -> None:
     """Search every company, and save the jobs in the right place."""
@@ -100,8 +100,8 @@ def find_jobs(profile: Profile) -> None:
         ]
         if len(unreachable) == len(companies):
             raise JobsError(
-                "Could not reach Greenhouse. Check your internet connection and try "
-                "again."
+                "Could not reach any job list. Check your internet connection and "
+                "try again."
             )
         in_place = [
             posting
@@ -162,22 +162,30 @@ def show_hidden() -> None:
 
 
 def look_up_companies(names: list[str], profile: Profile) -> list[CompanyMatch]:
-    """Find each company by its name or a job link, for the user to confirm."""
+    """Find each company by its name or a job link, for the user to confirm.
+
+    A name can be found on several systems, or be another company there.
+    """
     wishes = wishes_of(profile, None)
-    known = {company.id for company in all_companies(load_search())}
+    known = {_key(company) for company in all_companies(load_search())}
     with ThreadPoolExecutor(_REQUESTS_AT_ONCE) as pool:
-        return list(pool.map(lambda name: _look_up(name, wishes, known), names))
+        found = pool.map(lambda name: _look_up(name, wishes, known), names)
+        return [match for matches in found for match in matches]
 
 
 def add_companies(companies: list[Company]) -> None:
     with _change_search() as saved:
-        known = {company.id for company in all_companies(saved)}
-        saved.added += [company for company in companies if company.id not in known]
+        known = {_key(company) for company in all_companies(saved)}
+        saved.added += [item for item in companies if _key(item) not in known]
 
 
 def all_companies(search: Search) -> list[Company]:
     starting = json.loads(_STARTING_COMPANIES.read_text(encoding="utf-8"))
-    return [Company(id=id, name=name) for id, name in starting.items()] + search.added
+    return [
+        Company(site=site, id=id, name=name)
+        for site, companies in starting.items()
+        for id, name in companies.items()
+    ] + search.added
 
 
 def _change_search() -> AbstractContextManager[Search]:
@@ -186,9 +194,12 @@ def _change_search() -> AbstractContextManager[Search]:
 
 def _try_list_jobs(company: Company) -> list[Posting] | None:
     try:
-        return list_jobs(company.id)
+        jobs = SITES[company.site].list_jobs(company.id)
     except ApplyError:
         return None
+    for job in jobs:
+        job.company_name = job.company_name or company.name
+    return jobs
 
 
 def _judge(posting: Posting, wishes: Wishes) -> FoundJob | None:
@@ -197,8 +208,11 @@ def _judge(posting: Posting, wishes: Wishes) -> FoundJob | None:
     found.left_out = title_mismatch(posting.title, wishes)
     if found.left_out:
         return found
+    description = posting.description
     try:
-        description = read_description(posting.company, posting.id)
+        if not description:
+            site = SITES[posting.site]
+            description = site.read_description(posting.company, posting.id)
     except ApplyError:
         return None
     found.skills = matching_skills(description, wishes)
@@ -209,29 +223,43 @@ def _judge(posting: Posting, wishes: Wishes) -> FoundJob | None:
     return found
 
 
-def _look_up(name: str, wishes: Wishes, known: set[str]) -> CompanyMatch:
-    for id in _possible_ids(name):
-        try:
-            jobs = list_jobs(id)
-        except ApplyError:
-            continue
-        if not jobs:
-            continue
-        return CompanyMatch(
-            query=name,
-            company=Company(id=id, name=jobs[0].company_name),
-            jobs=len(jobs),
-            jobs_in_place=sum(is_in_place(job.location, wishes) for job in jobs),
-            already_added=id in known,
-        )
-    return CompanyMatch(query=name)
+def _key(company: Company) -> tuple[SiteName, str]:
+    return company.site, company.id
 
 
-def _possible_ids(name: str) -> list[str]:
+def _look_up(
+    name: str, wishes: Wishes, known: set[tuple[SiteName, str]]
+) -> list[CompanyMatch]:
+    matches = []
+    for site, ids in _possible_ids(name).items():
+        for id in ids:
+            try:
+                jobs = SITES[site].list_jobs(id)
+            except ApplyError:
+                continue
+            if not jobs:
+                continue
+            full_name = jobs[0].company_name or SITES[site].read_company_name(id)
+            matches.append(
+                CompanyMatch(
+                    query=name,
+                    company=Company(site=site, id=id, name=full_name),
+                    jobs=len(jobs),
+                    jobs_in_place=sum(is_in_place(j.location, wishes) for j in jobs),
+                    already_added=(site, id) in known,
+                )
+            )
+            break
+    return matches or [CompanyMatch(query=name)]
+
+
+def _possible_ids(name: str) -> dict[SiteName, list[str]]:
     if "/" in name:
         try:
-            return [find_job(name)[0]]
+            site, company, _ = find_job(name)
         except ApplyError:
-            return []
+            return {}
+        return {site: [company]}
     words = re.findall(r"[a-z0-9]+", name.casefold())
-    return list(dict.fromkeys(["".join(words), "-".join(words)])) if words else []
+    ids = list(dict.fromkeys(["".join(words), "-".join(words)])) if words else []
+    return dict.fromkeys(SITES, ids)

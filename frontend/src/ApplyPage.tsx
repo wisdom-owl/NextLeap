@@ -84,8 +84,8 @@ export function ApplyPage({ startWith = "" }: { startWith?: string }) {
         <fieldset className="plain" disabled={busy !== null}>
           <section>
             <p>
-              Paste a link from greenhouse.io, or from a company's site if it has gh_jid=
-              in it.
+              Paste a job link from greenhouse.io, jobs.lever.co or jobs.ashbyhq.com, or
+              from a company's site if it has gh_jid= in it.
             </p>
             <div className="upload">
               <TextField
@@ -132,7 +132,24 @@ export function ApplyPage({ startWith = "" }: { startWith?: string }) {
               status="check"
               {...{ form, answers, setAnswers }}
             />
-            <OnForm questions={form.questions.filter(isDoneOnForm)} />
+            <OnForm
+              title="Accept on the form"
+              text="These are agreements, so read and accept them yourself in the form's window."
+              questions={form.questions.filter(
+                (q) => isDoneOnForm(q) && q.kind !== "other",
+              )}
+            />
+            <OnForm
+              title="Answer on the form"
+              text="NextLeap can't fill these, so answer them yourself in the form's window."
+              questions={form.questions.filter((q) => q.kind === "other")}
+            />
+            {form.job.site === "ashby" && (
+              <p className="notice warning">
+                This company uses Ashby, whose form sends each answer to Ashby as soon as it
+                is filled in, before you press Submit.
+              </p>
+            )}
             <Group
               title="Optional"
               text="The form doesn't need these."
@@ -229,12 +246,22 @@ function Group({
   );
 }
 
-function OnForm({ questions }: { questions: Question[] }) {
+function OnForm({
+  title,
+  text,
+  questions,
+}: {
+  title: string;
+  text: string;
+  questions: Question[];
+}) {
   if (questions.length === 0) return null;
   return (
     <section>
-      <h2>Accept on the form ({questions.length})</h2>
-      <p>These are agreements, so read and accept them yourself in the form's window.</p>
+      <h2>
+        {title} ({questions.length})
+      </h2>
+      <p>{text}</p>
       <ul>
         {questions.map((question) => (
           <li key={question.id}>{question.label}</li>
@@ -259,8 +286,11 @@ function Filled({
         <h2>The form is open in a new Edge window</h2>
         <p>
           {count(result.filled, "answer")} filled. Review them there, solve the CAPTCHA if
-          there is one, and press Submit. Only your resume file has been uploaded so far;
-          the answers are sent when you submit. The job is added to your Applications list.
+          there is one, and press Submit.{" "}
+          {form.job.site === "ashby"
+            ? "Ashby already has your resume and these answers, but the company gets your application only when you submit."
+            : "Only your resume file has been uploaded so far; the answers are sent when you submit."}{" "}
+          The job is added to your Applications list.
         </p>
       </div>
       {result.problems.length > 0 && (

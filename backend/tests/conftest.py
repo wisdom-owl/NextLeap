@@ -1,7 +1,18 @@
+import httpx
 import pytest
 
 from backend.profile import build
 from backend.profile.schema import Resume
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    """Stop any test from reaching a real job site."""
+
+    def refuse(*args, **kwargs):
+        raise httpx.ConnectError("Tests are offline.")
+
+    monkeypatch.setattr(httpx, "request", refuse)
 
 
 @pytest.fixture

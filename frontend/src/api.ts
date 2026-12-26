@@ -104,14 +104,29 @@ export interface Question {
   label: string;
   description: string;
   required: boolean;
-  kind: "text" | "long_text" | "choice" | "choices" | "search" | "file" | "consent";
+  kind:
+    | "text"
+    | "long_text"
+    | "number"
+    | "date"
+    | "choice"
+    | "choices"
+    | "search"
+    | "file"
+    | "consent"
+    | "other";
   options: string[];
   values: string[];
   status: Status;
   note: string;
 }
 
+/** The application systems NextLeap can use. */
+export const SITES = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby" };
+export type Site = keyof typeof SITES;
+
 export interface Job {
+  site: Site;
   company: string;
   id: string;
   company_name: string;
@@ -144,7 +159,13 @@ export function fillApplication(
 ): Promise<FillResult> {
   return request(
     "/api/applications/fill",
-    json("POST", { company: job.company, job_id: job.id, answers, anyway }),
+    json("POST", {
+      site: job.site,
+      company: job.company,
+      job_id: job.id,
+      answers,
+      anyway,
+    }),
   );
 }
 
@@ -194,6 +215,8 @@ export interface FoundJob {
   title: string;
   location: string;
   posted: string;
+  /** A link that both the Apply page and a browser can open. */
+  url: string;
   /** Why it doesn't suit the user, or null if it does. */
   left_out: "role" | "level" | "experience" | null;
   experience: string;
@@ -212,6 +235,7 @@ export interface Jobs {
 }
 
 export interface Company {
+  site: Site;
   id: string;
   name: string;
 }
@@ -248,11 +272,6 @@ export function lookUpCompanies(names: string[]): Promise<CompanyMatch[]> {
 
 export function addCompanies(companies: Company[]): Promise<Jobs> {
   return request("/api/companies", json("POST", companies));
-}
-
-/** A link that both the Apply page and a browser can open. */
-export function jobLink({ company, id }: FoundJob): string {
-  return `https://job-boards.greenhouse.io/${company}/jobs/${id}`;
 }
 
 /** A request that failed, with a message to show. */

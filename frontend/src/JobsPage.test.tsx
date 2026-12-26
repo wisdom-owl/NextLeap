@@ -7,6 +7,7 @@ import { JobsPage } from "./JobsPage";
 function job(id: string, change: Partial<FoundJob> = {}): FoundJob {
   return {
     company: "acorn",
+    url: "https://jobs.example/acorn/1",
     id,
     company_name: "Acorn",
     title: `Job ${id}`,
@@ -70,7 +71,7 @@ test("searches, and explains what was left out", async () => {
 test("applies to and hides jobs", async () => {
   const user = open();
   await user.click(await screen.findByRole("button", { name: "Apply: Job 1 at Acorn" }));
-  expect(onApply).toHaveBeenCalledWith("https://job-boards.greenhouse.io/acorn/jobs/1");
+  expect(onApply).toHaveBeenCalledWith("https://jobs.example/acorn/1");
   reply({ ...JOBS, jobs: [JOBS.jobs[1]], hidden: 1 });
   await user.click(screen.getByRole("button", { name: "Hide: Job 1 at Acorn" }));
   await screen.findByRole("heading", { name: "1 job suits you" });
@@ -86,19 +87,19 @@ test("adds only the companies the user confirms", async () => {
   await user.type(screen.getByLabelText("Company names or job links"), "Cedar\nDate\nNo");
   const found = (id: string) => ({
     query: id,
-    company: { id, name: id.toUpperCase() },
+    company: { site: "lever", id, name: id.toUpperCase() },
     jobs: 9,
     jobs_in_place: 2,
     already_added: false,
   });
   reply([found("cedar"), found("date"), { ...found("no"), company: null }]);
   await user.click(screen.getByRole("button", { name: "Look up" }));
-  await user.click(await screen.findByLabelText(/^CEDAR: 9 open jobs/));
-  expect(screen.getByText("Not found on Greenhouse: no")).toBeTruthy();
+  await user.click(await screen.findByLabelText(/^CEDAR on Lever: 9 open jobs/));
+  expect(screen.getByText("Not found on Greenhouse, Lever or Ashby: no")).toBeTruthy();
   reply(JOBS);
   await user.click(screen.getByRole("button", { name: "Add" }));
   await screen.findByText("Added. Find jobs again to include them.");
-  expect(fetchMock.mock.calls[2][1]!.body).toBe('[{"id":"cedar","name":"CEDAR"}]');
+  expect(fetchMock.mock.calls[2][1]!.body).toBe('[{"site":"lever","id":"cedar","name":"CEDAR"}]');
 });
 
 test("shows errors and keeps the list", async () => {

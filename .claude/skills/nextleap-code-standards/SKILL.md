@@ -94,6 +94,9 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
+When the app's behaviour changed, also run `python -m backend.checks.whole_app`, and
+`python -m backend.checks.real_forms` for anything about forms. Add new features to them.
+
 Also run the feature itself once. Report what actually happened, including failures and anything
 you skipped. Update the README if how to use the app changed.
 

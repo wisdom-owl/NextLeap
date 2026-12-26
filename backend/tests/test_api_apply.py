@@ -5,8 +5,10 @@ from fastapi.testclient import TestClient
 
 from backend.api import app as api
 from backend.applications.store import Application, add_open
+from backend.apply import greenhouse
 from backend.apply.filler import Result
-from backend.apply.greenhouse import ApplyError, Posting, _parse_form
+from backend.apply.forms import ApplyError, Posting
+from backend.apply.greenhouse import parse_form
 from backend.apply.saved import ANSWERS_PATH
 from backend.jobs import search as jobs
 from backend.tests.test_filler import PRACTICE
@@ -15,9 +17,9 @@ from backend.tests.test_filler import PRACTICE
 @pytest.fixture
 def client(sent, monkeypatch):
     """The API with the practice form, a fake window, and no AI."""
-    form = _parse_form("practice", "1", PRACTICE.read_text(encoding="utf-8"))
-    monkeypatch.setattr(api, "find_job", lambda link: ("practice", "1"))
-    monkeypatch.setattr(api, "read_form", lambda company, job_id: form)
+    form = parse_form("practice", "1", PRACTICE.read_text(encoding="utf-8"))
+    monkeypatch.setattr(api, "find_job", lambda link: ("greenhouse", "practice", "1"))
+    monkeypatch.setattr(greenhouse, "read_form", lambda company, job_id: form)
     monkeypatch.setattr("backend.apply.answers.suggest_answers", lambda *args: {})
     client = TestClient(api.app, base_url="http://127.0.0.1")
     client.tasks = []
@@ -114,7 +116,7 @@ def applied_to(job_id, title):
 def test_stops_repeats_before_reading_the_form(client, monkeypatch):
     upload(client)
     applied_to("1", "Backend Engineer")
-    monkeypatch.setattr(api, "read_form", None)
+    monkeypatch.setattr(greenhouse, "read_form", None)
     for path in ("read", "fill"):
         body = {"link": "x", "company": "practice", "job_id": "1", "answers": {}}
         body["anyway"] = True
@@ -168,8 +170,8 @@ def test_jobs(client, monkeypatch):
         location="Pune",
         posted=datetime.now(UTC),
     )
-    monkeypatch.setattr(jobs, "list_jobs", lambda company: [posting])
-    monkeypatch.setattr(jobs, "read_description", lambda company, job_id: "Python")
+    monkeypatch.setattr(greenhouse, "list_jobs", lambda company: [posting])
+    monkeypatch.setattr(greenhouse, "read_description", lambda *job: "Python")
     monkeypatch.setattr(
         jobs, "all_companies", lambda search: [jobs.Company(id="acorn", name="Acorn")]
     )
@@ -186,7 +188,7 @@ def test_jobs(client, monkeypatch):
 
 def test_companies(client, monkeypatch):
     upload(client)
-    monkeypatch.setattr(jobs, "list_jobs", lambda company: [])
+    monkeypatch.setattr(greenhouse, "list_jobs", lambda company: [])
     names = {"names": ["Nowhere"]}
     looked_up = client.post("/api/companies/look-up", json=names).json()
     assert looked_up[0]["company"] is None

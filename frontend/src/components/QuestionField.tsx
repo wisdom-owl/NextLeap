@@ -38,5 +38,7 @@ export function QuestionField({ question, values, onChange }: Props) {
   if (question.kind === "long_text") {
     return <LongTextField {...shared} value={value} onChange={change} />;
   }
-  return <TextField {...shared} value={value} onChange={change} />;
+  const type =
+    question.kind === "number" || question.kind === "date" ? question.kind : "text";
+  return <TextField {...shared} type={type} value={value} onChange={change} />;
 }

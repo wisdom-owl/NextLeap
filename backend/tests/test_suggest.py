@@ -1,7 +1,7 @@
 import pytest
 
 from backend.apply import suggest
-from backend.apply.greenhouse import Job, Question
+from backend.apply.forms import Job, Question
 from backend.apply.suggest import Suggestion, suggest_answers
 
 JOB = Job(company="acorn", id="1", company_name="Acorn", title="Engineer", location="")

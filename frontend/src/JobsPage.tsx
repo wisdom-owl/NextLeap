@@ -7,10 +7,10 @@ import {
   type FoundJob,
   getJobs,
   hideJob,
-  jobLink,
   type Jobs,
   lookUpCompanies,
   showHiddenJobs,
+  SITES,
 } from "./api";
 import { LinesField } from "./components/fields";
 import { showDay } from "./dates";
@@ -93,7 +93,7 @@ export function JobsPage({ visible, onApply }: Props) {
                   <Suited
                     key={`${job.company}/${job.id}`}
                     job={job}
-                    onApply={() => onApply(jobLink(job))}
+                    onApply={() => onApply(job.url)}
                     onHide={() => void run(() => hideJob(job))}
                   />
                 ))}
@@ -134,7 +134,7 @@ function Suited({
       <div className="role-title">
         <div>
           <h3>
-            <a href={jobLink(job)} target="_blank" rel="noreferrer">
+            <a href={job.url} target="_blank" rel="noreferrer">
               {job.title}
             </a>
           </h3>
@@ -186,7 +186,7 @@ function LeftOut({ jobs }: { jobs: FoundJob[] }) {
             <ul>
               {group.map((job) => (
                 <li key={`${job.company}/${job.id}`}>
-                  <a href={jobLink(job)} target="_blank" rel="noreferrer">
+                  <a href={job.url} target="_blank" rel="noreferrer">
                     {job.title}
                   </a>
                   , {job.company_name}
@@ -229,7 +229,7 @@ function AddCompanies({ onAdd }: { onAdd: (companies: Company[]) => Promise<void
 
   async function add() {
     setBusy(true);
-    await onAdd(available.filter((company) => chosen.includes(company.id)));
+    await onAdd(available.filter((company) => chosen.includes(keyOf(company))));
     setBusy(false);
     setMatches([]);
     setNames([]);
@@ -244,7 +244,7 @@ function AddCompanies({ onAdd }: { onAdd: (companies: Company[]) => Promise<void
           <fieldset className="plain" disabled={busy}>
             <LinesField
               label="Company names or job links"
-              hint="One per line. Only companies that use Greenhouse can be added for now."
+              hint="One per line. NextLeap looks on Greenhouse, Lever and Ashby."
               value={names}
               onChange={setNames}
             />
@@ -262,25 +262,25 @@ function AddCompanies({ onAdd }: { onAdd: (companies: Company[]) => Promise<void
             {matches.map(
               ({ query, company, jobs, jobs_in_place, already_added }) =>
                 company && (
-                  <label key={query}>
+                  <label key={`${query}/${keyOf(company)}`}>
                     <input
                       type="checkbox"
                       disabled={already_added}
-                      checked={already_added || chosen.includes(company.id)}
+                      checked={already_added || chosen.includes(keyOf(company))}
                       onChange={(event) =>
                         setChosen(
                           event.target.checked
-                            ? [...chosen, company.id]
-                            : chosen.filter((id) => id !== company.id),
+                            ? [...chosen, keyOf(company)]
+                            : chosen.filter((key) => key !== keyOf(company)),
                         )
                       }
                     />
-                    {company.name}: {jobs} open jobs, {jobs_in_place} where you want to
+                    {company.name} on {SITES[company.site]}: {jobs} open jobs, {jobs_in_place} where you want to
                     work{already_added && " (already added)"}
                   </label>
                 ),
             )}
-            {missing.length > 0 && <p>Not found on Greenhouse: {missing.join(", ")}</p>}
+            {missing.length > 0 && <p>Not found on Greenhouse, Lever or Ashby: {missing.join(", ")}</p>}
             {available.length > 0 && (
               <button type="button" disabled={chosen.length === 0} onClick={add}>
                 Add
@@ -291,6 +291,10 @@ function AddCompanies({ onAdd }: { onAdd: (companies: Company[]) => Promise<void
       </details>
     </section>
   );
+}
+
+function keyOf({ site, id }: Company): string {
+  return `${site}/${id}`;
 }
 
 function describe({ searched_at, companies, jobs }: Jobs): string {

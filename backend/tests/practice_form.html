@@ -25,6 +25,9 @@
 <script>
   const form = document.getElementById("application-form");
   form.__reactProps$practice = {};
+  // The page needs a moment before it can take a file.
+  let canUpload = false;
+  setTimeout(() => { canUpload = true; performance.mark("presigned_fields"); }, 500);
   form.onsubmit = async (event) => {
     event.preventDefault();
     document.getElementById("sent").textContent = "Submitted";
@@ -72,7 +75,7 @@
       add(`<div role="group" aria-labelledby="upload-label-resume"><div id="upload-label-resume">
         ${label}</div><p></p><input id="resume" type="file"></div>`);
       const input = document.getElementById("resume");
-      input.onchange = () => { input.previousElementSibling.textContent = input.files[0].name; };
+      input.onchange = () => { if (canUpload) input.previousElementSibling.textContent = input.files[0].name; };
     } else if (field.type === "multi_value_single_select") {
       addList(id, label, field.values.map((v) => v.label));
     } else if (field.type === "multi_value_multi_select") {

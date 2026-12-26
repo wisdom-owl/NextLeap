@@ -3,7 +3,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from backend.applications.store import Application, Applications
-from backend.apply.greenhouse import ApplyError, Posting
+from backend.apply import greenhouse, lever
+from backend.apply.forms import ApplyError, Posting
+from backend.apply.sites import SITES
 from backend.jobs import search as module
 from backend.jobs.match import (
     Wishes,
@@ -89,6 +91,11 @@ def test_titles(title, reason):
 
 def test_level_depends_on_the_user():
     assert title_mismatch("Senior Data Engineer", wishes(months=80)) is None
+    engineer = Wishes([{"software", "engineer"}], "India", [], 29, [])
+    for title in ("Software Engineer - Test Automation", "Software Engineer, QA"):
+        assert title_mismatch(title, engineer) == "role"
+    tester = Wishes([{"qa", "engineer"}], "India", [], 29, [])
+    assert title_mismatch("QA Test Engineer", tester) is None
     manager = Wishes([{"engineering", "manager"}], "India", [], 29, [])
     assert title_mismatch("Engineering Manager", manager) is None
 
@@ -130,7 +137,9 @@ def boards(monkeypatch, tmp_path):
     """Fake job lists by company id, each a list of (title, location, text)."""
     monkeypatch.chdir(tmp_path)
     starting = tmp_path / "companies.json"
-    starting.write_text('{"acorn": "Acorn", "birch": "Birch"}', encoding="utf-8")
+    starting.write_text(
+        '{"greenhouse": {"acorn": "Acorn", "birch": "Birch"}}', encoding="utf-8"
+    )
     monkeypatch.setattr(module, "_STARTING_COMPANIES", starting)
     boards = {"acorn": [], "birch": []}
 
@@ -155,8 +164,8 @@ def boards(monkeypatch, tmp_path):
             raise ApplyError("Closed")
         return text
 
-    monkeypatch.setattr(module, "list_jobs", list_jobs)
-    monkeypatch.setattr(module, "read_description", read_description)
+    monkeypatch.setattr(greenhouse, "list_jobs", list_jobs)
+    monkeypatch.setattr(greenhouse, "read_description", read_description)
     return boards
 
 
@@ -221,7 +230,7 @@ def test_names_companies_that_cannot_be_reached(boards, profile):
     assert load_search().unreachable == ["Birch"]
     # Without a connection, the last results are kept.
     boards.clear()
-    with pytest.raises(JobsError, match="Could not reach Greenhouse"):
+    with pytest.raises(JobsError, match="Could not reach any job list"):
         find_jobs(profile)
     assert len(load_search().jobs) == 1
 
@@ -251,8 +260,37 @@ def test_adds_companies_after_looking_them_up(boards, profile):
     assert look_up_companies(["cedar labs"], profile)[0].already_added
 
 
+def test_company_on_two_systems_is_the_users_choice(boards, profile, monkeypatch):
+    boards["cedar"] = [("Cook", "Pune", "")]
+    posting = Posting(
+        site="lever",
+        company="cedar",
+        id="1",
+        company_name="",
+        title="Software Engineer",
+        location="Pune, India",
+        posted=NOW,
+        description="3+ years of experience",
+    )
+    monkeypatch.setattr(lever, "list_jobs", lambda company: [posting])
+    monkeypatch.setattr(lever, "read_company_name", lambda company: "Cedar Inc")
+    found = look_up_companies(["Cedar"], profile)
+    assert [match.company for match in found] == [
+        Company(site="greenhouse", id="cedar", name="Cedar"),
+        Company(site="lever", id="cedar", name="Cedar Inc"),
+    ]
+
+    add_companies([found[1].company])
+    find_jobs(profile)
+    [job] = list_found(load_search(), Applications(), profile)
+    # Judged by the description that came with the list.
+    assert (job.company_name, job.experience) == ("Cedar Inc", "3+ years")
+    assert job.url == "https://jobs.lever.co/cedar/1"
+
+
 def test_starting_companies_are_usable(monkeypatch):
     monkeypatch.undo()
     companies = all_companies(module.Search())
     assert len(companies) > 50
-    assert len({company.id for company in companies}) == len(companies)
+    assert {company.site for company in companies} == set(SITES)
+    assert len({(c.site, c.id) for c in companies}) == len(companies)
