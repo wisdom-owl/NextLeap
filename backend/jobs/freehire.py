@@ -70,8 +70,13 @@ def _search(titles: list[str], wishes: Wishes) -> list[LinkJob]:
     try:
         with ThreadPoolExecutor(_REQUESTS_AT_ONCE) as pool:
             rows = [row for group in groups for row in _read(group, country, pool)]
-            # The employer's own page comes last, as the last one of a repeat stays.
-            rows.sort(key=lambda row: row["source_type"] != "aggregator")
+            # The employer's own page and newer jobs come last, for the choice below.
+            rows.sort(
+                key=lambda row: (
+                    row["source_type"] != "aggregator",
+                    str(row.get("posted_at")),
+                )
+            )
             jobs = [_to_link(row, wishes) for row in rows]
     except ApplyError as exc:
         raise FreehireError(
@@ -85,6 +90,8 @@ def _search(titles: list[str], wishes: Wishes) -> list[LinkJob]:
             "jobs are from an earlier search."
         ) from exc
     suited = [job for job in jobs if job and suits(job, wishes)]
+    # A big company can have hundreds of openings with one title. The last one stays.
+    suited.sort(key=lambda job: len(job.skills))
     return list({job.id: job for job in suited}.values())
 
 

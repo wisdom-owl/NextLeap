@@ -124,6 +124,22 @@ answer many questions on every form.
 Groq's free plan allows about 100 AI requests a day, and each form needs one. After that, forms
 are still prepared, with more questions left for you.
 
+### Forms on other sites
+
+NextLeap can't fill in the forms of link-only jobs. The free browser extension
+[AutoInternship](https://github.com/pqthangv/AutoInternshipClaude) can for some sites, such as
+Workday, Oracle and SmartRecruiters. It is a separate project, and works in Chrome and Edge. To
+avoid typing your details again:
+
+1. Save your profile, and choose **Download for AutoInternship** on the Profile page.
+2. Install the extension from the link there. On its profile page, choose **Restore from backup**,
+   pick the file, and attach your resume. Look over what it shows.
+3. On an application page, choose **Fill with AutoInternship**, then check everything and submit.
+
+The file has your contact details, resume, notice period, expected CTC and whether you'd relocate.
+Your current CTC, gender and work authorization are left out, so answer those yourself. Delete the
+file afterwards. Download it again when your profile changes.
+
 ### Every night
 
 Open **Report**, tick **Run every night** and choose a time. NextLeap then:

@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import {
+  AUTOINTERNSHIP_URL,
   type Editable,
   getProfile,
   type Profile,
@@ -172,11 +173,40 @@ export function ProfilePage() {
                 </button>
               </div>
             </form>
+            <OtherSites unsaved={unsaved} />
             <ResumeView resume={profile.resume} />
           </>
         )}
       </main>
     </>
+  );
+}
+
+/** Helps with the forms that NextLeap can't fill in. */
+function OtherSites({ unsaved }: { unsaved: boolean }) {
+  return (
+    <section>
+      <div className="role-title">
+        <h2>Forms on other sites</h2>
+        <a className="button" href={AUTOINTERNSHIP_URL} download>
+          Download for AutoInternship
+        </a>
+      </div>
+      <p>
+        AutoInternship is a free browser extension that fills in forms on sites such as
+        Workday. Install it from the{" "}
+        <a
+          href="https://chromewebstore.google.com/detail/autointernship/cdfkbdkmandhnmaejaknimdhepipbpin"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Chrome Web Store
+        </a>
+        , which works in Edge too. On its profile page, choose Restore from backup, pick the
+        downloaded file, and attach your resume. This replaces what you saved there before.
+      </p>
+      {unsaved && <p>Save your changes first, or the file won't have them.</p>}
+    </section>
   );
 }
 

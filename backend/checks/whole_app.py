@@ -7,6 +7,7 @@ at the end reads two real forms, and it never opens one.
 Usage: python -m backend.checks.whole_app [folder for screenshots]
 """
 
+import json
 import re
 import sys
 import threading
@@ -71,6 +72,10 @@ def _check_profile(page: Page, report: Report) -> None:
     page.get_by_label("Current CTC").fill("12")
     page.get_by_role("button", name="Save").click()
     page.get_by_text("Saved.").wait_for()
+    with page.expect_download() as download:
+        page.get_by_role("link", name="Download for AutoInternship").click()
+    backup = json.loads(download.value.path().read_text(encoding="utf-8"))
+    report.same("backup for the extension", backup["startDate"], "60 days")
 
     profile = load_profile(PROFILE_PATH)
     report.same("resume read: name", profile.personal.name, "Asha Rao")

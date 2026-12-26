@@ -24,6 +24,7 @@ from backend.applications.store import (
     set_limits,
     set_status,
 )
+from backend.apply.autointernship import to_autointernship
 from backend.apply.filler import Result
 from backend.apply.forms import ApplyError, SiteName
 from backend.apply.session import PreparedForm, open_form, prepare_form
@@ -303,6 +304,15 @@ def update_limits(limits: Limits) -> Applications:
 def update_application(company: str, job_id: str, change: StatusChange) -> Applications:
     set_status(company, job_id, change.status)
     return load_applications()
+
+
+@app.get("/api/profile/autointernship")
+def download_for_autointernship() -> Response:
+    """Download the profile for the browser extension that fills in other sites."""
+    return JSONResponse(
+        to_autointernship(_saved_profile()),
+        headers={"Content-Disposition": 'attachment; filename="autointernship.json"'},
+    )
 
 
 @app.get("/api/applications/excel")

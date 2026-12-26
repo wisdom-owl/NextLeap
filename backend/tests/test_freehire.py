@@ -116,6 +116,14 @@ def test_prefers_the_employers_own_page(profile, freehire):
     assert job.source == "Workday"
 
 
+def test_shows_the_best_of_many_openings_with_one_title(profile, freehire):
+    best = {"source": "linkedin", "description": "Python and C++."}
+    freehire[0].extend([row(source="naukri"), row(**best), row(source="indeed")])
+    find_links(profile)
+    [job] = load_links().searched
+    assert (job.source, job.skills) == ("LinkedIn", ["Python", "C++"])
+
+
 @pytest.mark.parametrize(
     ("answer", "problem"),
     [

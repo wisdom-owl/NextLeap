@@ -258,3 +258,12 @@ test("says when roles or experience need attention", async () => {
   screen.getByText(/came from an earlier resume/);
   screen.getByText(/couldn't be worked out/);
 });
+
+test("offers the saved profile for the browser extension", async () => {
+  await openPage();
+  const link = screen.getByRole("link", { name: "Download for AutoInternship" });
+  expect(link.getAttribute("href")).toBe("/api/profile/autointernship");
+  expect(screen.queryByText(/Save your changes first/)).toBeNull();
+  await userEvent.type(field("Notice period"), "60");
+  expect(screen.getByText(/Save your changes first/)).toBeTruthy();
+});

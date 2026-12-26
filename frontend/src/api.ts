@@ -194,6 +194,9 @@ export interface Applications {
 
 export const EXCEL_URL = "/api/applications/excel";
 
+/** The saved profile, as a backup file of the AutoInternship browser extension. */
+export const AUTOINTERNSHIP_URL = "/api/profile/autointernship";
+
 export function getApplications(): Promise<Applications> {
   return request("/api/applications");
 }
