@@ -8,6 +8,7 @@ from typing import Literal
 from backend.apply.greenhouse import Question
 from backend.profile.experience import months_worked, parse_month
 from backend.profile.schema import Profile
+from backend.profile.words import plain_words
 
 _INDIA = re.compile(
     r"\b(india|ind|bengaluru|bangalore|gurugram|gurgaon|hyderabad|pune|mumbai|navi "
@@ -104,11 +105,6 @@ def fit(question: Question, fact: Fact) -> list[str]:
         matches = []
     # Two fitting options, such as "0-2" and "2-3" for 2, are the user's to settle.
     return matches if len(matches) == 1 else []
-
-
-def plain_words(text: str) -> str:
-    """Return the words of a text, so that small spelling differences don't matter."""
-    return " ".join(re.findall(r"[^\W_]+", text.casefold().replace("’", "'")))
 
 
 def _covers(option: str, fact: Fact) -> bool:

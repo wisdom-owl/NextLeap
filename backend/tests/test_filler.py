@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import sync_playwright
 
-from backend.apply.filler import Task, fill, wait_until_ready
+from backend.apply.filler import Task, fill, wait_until_ready, watch_submission
 from backend.apply.greenhouse import _parse_form
 
 PRACTICE = Path(__file__).with_name("practice_form.html")
@@ -85,3 +85,47 @@ def test_reports_what_it_could_not_fill(page, task, monkeypatch):
         ("Resume/CV", "Upload your resume on the Profile page."),
         ("LinkedIn Profile", "It didn't respond."),
     ]
+
+
+@pytest.mark.parametrize(
+    ("reply", "applied", "ending"),
+    [
+        (200, 1, "unsure"),
+        # Refused, for example by the CAPTCHA.
+        (428, 0, "not_submitted"),
+    ],
+)
+def test_notices_a_submission(browser, reply, applied, ending):
+    context = browser.new_context()
+
+    def answer(route):
+        if route.request.method == "POST":
+            route.fulfill(status=reply)
+        elif "confirmation" in route.request.url:
+            route.fulfill(body="Thank you", content_type="text/html")
+        else:
+            route.fulfill(path=PRACTICE, content_type="text/html")
+
+    context.route("**/*", answer)
+    page = context.new_page()
+    confirmed = []
+    outcome = watch_submission(context, "1", lambda: confirmed.append(True))
+    page.goto("http://practice.example/embed/job_app?for=practice&token=1")
+    assert outcome() == "not_submitted"
+    with page.expect_response(lambda response: response.request.method == "POST"):
+        page.get_by_role("button", name="Submit application").click()
+    if applied:
+        page.wait_for_url("**/confirmation*")
+    assert (len(confirmed), outcome()) == (applied, ending)
+    context.close()
+
+
+def test_other_confirmation_pages_do_not_count(browser):
+    context = browser.new_context()
+    context.route("**/*", lambda route: route.fulfill(body="Thank you"))
+    confirmed = []
+    watch_submission(context, "1", lambda: confirmed.append(True))
+    page = context.new_page()
+    page.goto("http://practice.example/embed/job_app/confirmation?token=11")
+    assert confirmed == []
+    context.close()

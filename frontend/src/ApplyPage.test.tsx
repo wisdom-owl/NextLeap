@@ -91,6 +91,7 @@ test("sends the answers, without files and agreements", async () => {
   expect(JSON.parse(options!.body as string)).toEqual({
     company: "acorn",
     job_id: "42",
+    anyway: false,
     answers: {
       Email: ["asha@example.com"],
       "Variable pay": ["2"],
@@ -121,4 +122,40 @@ test("shows errors and keeps what was typed", async () => {
   await user.click(screen.getByRole("button", { name: "Fill form" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Microsoft Edge wasn't found.");
   expect(screen.getByLabelText("Variable pay")).toHaveProperty("value", "2");
+});
+
+test("asks before applying to a company again early", async () => {
+  const user = userEvent.setup();
+  render(<ApplyPage />);
+  await user.type(screen.getByLabelText("Job link"), "x");
+  reply({ detail: "You applied on 1 Mar.", can_continue: true }, 409);
+  await user.click(screen.getByRole("button", { name: "Read form" }));
+  await screen.findByText("You applied on 1 Mar.");
+  reply(FORM);
+  await user.click(screen.getByRole("button", { name: "Continue anyway" }));
+  await screen.findByRole("heading", { name: "Engineer" });
+  expect(JSON.parse(fetchMock.mock.calls[1][1]!.body as string).anyway).toBe(true);
+  // Filling keeps the decision.
+  reply({ filled: 1, problems: [] });
+  await user.click(screen.getByRole("button", { name: "Fill form" }));
+  expect(JSON.parse(fetchMock.mock.calls[2][1]!.body as string).anyway).toBe(true);
+});
+
+test("does not offer to repeat the same job", async () => {
+  const user = userEvent.setup();
+  render(<ApplyPage />);
+  await user.type(screen.getByLabelText("Job link"), "x");
+  reply({ detail: "You already applied.", can_continue: false }, 409);
+  await user.click(screen.getByRole("button", { name: "Read form" }));
+  await screen.findByText("You already applied.");
+  expect(screen.queryByRole("button", { name: "Continue anyway" })).toBeNull();
+});
+
+test("reads a job chosen on the Jobs page at once", async () => {
+  reply(FORM);
+  render(<ApplyPage startWith="https://example.com/jobs/42" />);
+  await screen.findByRole("heading", { name: "Engineer" });
+  expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string).link).toBe(
+    "https://example.com/jobs/42",
+  );
 });

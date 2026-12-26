@@ -6,9 +6,10 @@ from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from backend.apply.facts import country_of, plain_words
+from backend.apply.facts import country_of
 from backend.apply.greenhouse import ApplyError, Form, Question
 from backend.files import write_text
+from backend.profile.words import plain_words
 
 ANSWERS_PATH = Path("data/answers.json")
 

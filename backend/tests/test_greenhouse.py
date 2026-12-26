@@ -4,7 +4,14 @@ import httpx
 import pytest
 
 from backend.apply import greenhouse
-from backend.apply.greenhouse import ApplyError, find_job, find_school, read_form
+from backend.apply.greenhouse import (
+    ApplyError,
+    find_job,
+    find_school,
+    list_jobs,
+    read_description,
+    read_form,
+)
 
 PRACTICE = Path(__file__).with_name("practice_form.html").read_text(encoding="utf-8")
 
@@ -76,6 +83,29 @@ def test_reads_questions(web):
     assert questions["question_2"].options == ["30 days", "60 days"]
     assert questions["question_3"].description == "Per year, in lakhs"
     assert not questions["question_1"].required
+
+
+def test_lists_jobs_and_reads_a_description(web):
+    url = f"{greenhouse._API_URL}/acme/jobs"
+    job = {
+        "id": 42,
+        "title": " Data  Engineer ",
+        "company_name": "Acme Job Board",
+        "location": {"name": "Pune"},
+        "first_published": "2026-03-01T10:00:00-05:00",
+        "updated_at": "2026-04-01T10:00:00-05:00",
+    }
+    web[url] = httpx.Response(200, json={"jobs": [job]})
+    [posting] = list_jobs("acme")
+    assert (posting.id, posting.title) == ("42", "Data Engineer")
+    assert (posting.company_name, posting.posted.month) == ("Acme", 3)
+
+    content = "&lt;p&gt;Hi &amp;amp; welcome&lt;/p&gt;&lt;li&gt;2+ years&lt;/li&gt;"
+    web[f"{url}/42"] = httpx.Response(200, json={"content": content})
+    assert read_description("acme", "42") == "Hi & welcome\n2+ years"
+    web[url] = httpx.Response(404)
+    with pytest.raises(ApplyError, match="no job list for acme"):
+        list_jobs("acme")
 
 
 def test_finds_school_as_the_company_lists_it(web):

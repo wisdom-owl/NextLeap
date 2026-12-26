@@ -1,0 +1,299 @@
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  addCompanies,
+  type Company,
+  type CompanyMatch,
+  findJobs,
+  type FoundJob,
+  getJobs,
+  hideJob,
+  jobLink,
+  type Jobs,
+  lookUpCompanies,
+  showHiddenJobs,
+} from "./api";
+import { LinesField } from "./components/fields";
+import { showDay } from "./dates";
+
+const REASONS = {
+  experience: "Ask for more experience",
+  level: "Senior, lead, manager or intern jobs",
+  role: "Other roles",
+};
+
+interface Props {
+  visible: boolean;
+  onApply: (link: string) => void;
+}
+
+export function JobsPage({ visible, onApply }: Props) {
+  const [found, setFound] = useState<Jobs | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState("");
+
+  const run = useCallback(async (request: () => Promise<Jobs>) => {
+    try {
+      setFound(await request());
+      setError("");
+    } catch (reason) {
+      setError((reason as Error).message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (visible) void run(getJobs);
+  }, [visible, run]);
+
+  async function search() {
+    setSearching(true);
+    await run(findJobs);
+    setSearching(false);
+  }
+
+  const suited = found?.jobs.filter((job) => job.left_out === null) ?? [];
+
+  return (
+    <main className="page">
+      {error && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+      {found && (
+        <>
+          <section>
+            <div className="role-title">
+              <h2>
+                {found.searched_at
+                  ? `${suited.length} ${suited.length === 1 ? "job suits" : "jobs suit"} you`
+                  : "Find jobs that suit you"}
+              </h2>
+              <button type="button" disabled={searching} onClick={search}>
+                {searching ? "Searching…" : "Find jobs"}
+              </button>
+            </div>
+            <p role="status">
+              {searching
+                ? `Reading the job lists of ${found.companies} companies. This takes about 10 seconds.`
+                : describe(found)}
+            </p>
+            {found.outdated && !searching && (
+              <p className="notice warning">
+                Your profile changed after this search. Find jobs again to use it.
+              </p>
+            )}
+            {found.unreachable.length > 0 && (
+              <p className="notice warning">
+                Couldn't read the jobs of: {found.unreachable.join(", ")}
+              </p>
+            )}
+            {suited.length > 0 && (
+              <ul className="roles">
+                {suited.map((job) => (
+                  <Suited
+                    key={`${job.company}/${job.id}`}
+                    job={job}
+                    onApply={() => onApply(jobLink(job))}
+                    onHide={() => void run(() => hideJob(job))}
+                  />
+                ))}
+              </ul>
+            )}
+            {found.hidden > 0 && (
+              <div>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void run(showHiddenJobs)}
+                >
+                  Show hidden jobs ({found.hidden})
+                </button>
+              </div>
+            )}
+          </section>
+          {found.jobs.length > suited.length && <LeftOut jobs={found.jobs} />}
+          <AddCompanies onAdd={(companies) => run(() => addCompanies(companies))} />
+        </>
+      )}
+    </main>
+  );
+}
+
+function Suited({
+  job,
+  onApply,
+  onHide,
+}: {
+  job: FoundJob;
+  onApply: () => void;
+  onHide: () => void;
+}) {
+  const name = `${job.title} at ${job.company_name}`;
+  return (
+    <li>
+      <div className="role-title">
+        <div>
+          <h3>
+            <a href={jobLink(job)} target="_blank" rel="noreferrer">
+              {job.title}
+            </a>
+          </h3>
+          <p>
+            {job.company_name}, {job.location}
+          </p>
+        </div>
+        <div className="actions">
+          <button type="button" aria-label={`Apply: ${name}`} onClick={onApply}>
+            Apply
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            aria-label={`Hide: ${name}`}
+            onClick={onHide}
+          >
+            Hide
+          </button>
+        </div>
+      </div>
+      <p className="meta">
+        {job.experience ? `Asks for ${job.experience}` : "Experience not stated"} · Posted{" "}
+        {showDay(job.posted)}
+      </p>
+      {job.skills.length > 0 && (
+        <p className="meta">
+          {job.skills.length} of your skills: {job.skills.join(", ")}
+        </p>
+      )}
+      {job.wait && <p className="notice warning">{job.wait}</p>}
+    </li>
+  );
+}
+
+/** Lets the user see that no good job was left out by a rule. */
+function LeftOut({ jobs }: { jobs: FoundJob[] }) {
+  return (
+    <section>
+      <h2>Left out</h2>
+      {Object.entries(REASONS).map(([reason, title]) => {
+        const group = jobs.filter((job) => job.left_out === reason);
+        if (group.length === 0) return null;
+        return (
+          <details key={reason}>
+            <summary>
+              {title} ({group.length})
+            </summary>
+            <ul>
+              {group.map((job) => (
+                <li key={`${job.company}/${job.id}`}>
+                  <a href={jobLink(job)} target="_blank" rel="noreferrer">
+                    {job.title}
+                  </a>
+                  , {job.company_name}
+                  {job.experience && ` (${job.experience})`}
+                </li>
+              ))}
+            </ul>
+          </details>
+        );
+      })}
+    </section>
+  );
+}
+
+function AddCompanies({ onAdd }: { onAdd: (companies: Company[]) => Promise<void> }) {
+  const [names, setNames] = useState<string[]>([]);
+  const [matches, setMatches] = useState<CompanyMatch[]>([]);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const wanted = names.map((name) => name.trim()).filter(Boolean);
+  const available = matches.flatMap(({ company, already_added }) =>
+    company && !already_added ? [company] : [],
+  );
+  const missing = matches.filter((match) => !match.company).map((match) => match.query);
+
+  async function lookUp(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      setMatches(await lookUpCompanies(wanted));
+      setChosen([]);
+    } catch (reason) {
+      setMessage((reason as Error).message);
+    }
+    setBusy(false);
+  }
+
+  async function add() {
+    setBusy(true);
+    await onAdd(available.filter((company) => chosen.includes(company.id)));
+    setBusy(false);
+    setMatches([]);
+    setNames([]);
+    setMessage("Added. Find jobs again to include them.");
+  }
+
+  return (
+    <section>
+      <details>
+        <summary>Add companies</summary>
+        <form onSubmit={lookUp}>
+          <fieldset className="plain" disabled={busy}>
+            <LinesField
+              label="Company names or job links"
+              hint="One per line. Only companies that use Greenhouse can be added for now."
+              value={names}
+              onChange={setNames}
+            />
+            <p>
+              <button disabled={wanted.length === 0}>
+                {busy ? "Looking…" : "Look up"}
+              </button>
+            </p>
+          </fieldset>
+        </form>
+        {message && <p role="status">{message}</p>}
+        {matches.length > 0 && (
+          <fieldset className="checks" disabled={busy}>
+            <legend>Choose the ones you meant</legend>
+            {matches.map(
+              ({ query, company, jobs, jobs_in_place, already_added }) =>
+                company && (
+                  <label key={query}>
+                    <input
+                      type="checkbox"
+                      disabled={already_added}
+                      checked={already_added || chosen.includes(company.id)}
+                      onChange={(event) =>
+                        setChosen(
+                          event.target.checked
+                            ? [...chosen, company.id]
+                            : chosen.filter((id) => id !== company.id),
+                        )
+                      }
+                    />
+                    {company.name}: {jobs} open jobs, {jobs_in_place} where you want to
+                    work{already_added && " (already added)"}
+                  </label>
+                ),
+            )}
+            {missing.length > 0 && <p>Not found on Greenhouse: {missing.join(", ")}</p>}
+            {available.length > 0 && (
+              <button type="button" disabled={chosen.length === 0} onClick={add}>
+                Add
+              </button>
+            )}
+          </fieldset>
+        )}
+      </details>
+    </section>
+  );
+}
+
+function describe({ searched_at, companies, jobs }: Jobs): string {
+  if (!searched_at) return `NextLeap knows ${companies} companies to start with.`;
+  return `Checked ${jobs.length} jobs in your locations on ${showDay(searched_at)}. Best matches first.`;
+}

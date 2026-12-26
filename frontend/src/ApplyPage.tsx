@@ -1,10 +1,11 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import {
   type FillResult,
   fillApplication,
   type PreparedForm,
   type Question,
   readApplication,
+  type RequestError,
   type Status,
 } from "./api";
 import { TextField } from "./components/fields";
@@ -12,49 +13,66 @@ import { QuestionField } from "./components/QuestionField";
 
 type Answers = Record<string, string[]>;
 
-export function ApplyPage() {
-  const [link, setLink] = useState("");
+/** `startWith` is a job link to read at once. */
+export function ApplyPage({ startWith = "" }: { startWith?: string }) {
+  const [link, setLink] = useState(startWith);
   const [form, setForm] = useState<PreparedForm | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
   const [result, setResult] = useState<FillResult | null>(null);
   const [busy, setBusy] = useState<"reading" | "filling" | null>(null);
   const [error, setError] = useState("");
+  // What to do again if the user wants to apply to a company early.
+  const [retry, setRetry] = useState<(() => void) | null>(null);
+  const [anyway, setAnyway] = useState(false);
 
-  async function run(action: "reading" | "filling", task: () => Promise<void>) {
+  async function run(
+    action: "reading" | "filling",
+    task: () => Promise<void>,
+    again: () => void,
+  ) {
     setBusy(action);
     setError("");
+    setRetry(null);
     setResult(null);
     try {
       await task();
     } catch (reason) {
-      setError((reason as Error).message);
+      const { message, canContinue } = reason as RequestError;
+      setError(message);
+      if (canContinue) setRetry(() => again);
     } finally {
       setBusy(null);
     }
   }
 
-  function read(event: FormEvent) {
-    event.preventDefault();
-    void run("reading", async () => {
-      setForm(null);
-      const prepared = await readApplication(link);
-      setForm(prepared);
-      setAnswers(Object.fromEntries(prepared.questions.map((q) => [q.id, q.values])));
-    });
+  useEffect(() => {
+    if (startWith) read(false);
+    // Only once: a new job gets a new page.
+  }, []);
+
+  function read(early: boolean) {
+    setAnyway(early);
+    void run(
+      "reading",
+      async () => {
+        setForm(null);
+        const prepared = await readApplication(link, early);
+        setForm(prepared);
+        setAnswers(Object.fromEntries(prepared.questions.map((q) => [q.id, q.values])));
+      },
+      () => read(true),
+    );
   }
 
-  function fill(event: FormEvent) {
-    event.preventDefault();
+  function fill(early: boolean) {
     if (!form) return;
-    void run("filling", async () => {
-      const asked = form.questions.filter((q) => !isDoneOnForm(q) && q.kind !== "file");
-      setResult(
-        await fillApplication(
-          form.job,
-          Object.fromEntries(asked.map((q) => [q.id, answers[q.id] ?? []])),
-        ),
-      );
-    });
+    const asked = form.questions.filter((q) => !isDoneOnForm(q) && q.kind !== "file");
+    const filled = Object.fromEntries(asked.map((q) => [q.id, answers[q.id] ?? []]));
+    void run(
+      "filling",
+      async () => setResult(await fillApplication(form.job, filled, early)),
+      () => fill(true),
+    );
   }
 
   const missing =
@@ -62,7 +80,7 @@ export function ApplyPage() {
 
   return (
     <main className="page">
-      <form onSubmit={read}>
+      <form onSubmit={submit(() => read(false))}>
         <fieldset className="plain" disabled={busy !== null}>
           <section>
             <p>
@@ -83,12 +101,17 @@ export function ApplyPage() {
         </fieldset>
       </form>
       {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
+        <div className="notice error" role="alert">
+          <p>{error}</p>
+          {retry && (
+            <button type="button" className="secondary" onClick={retry}>
+              Continue anyway
+            </button>
+          )}
+        </div>
       )}
       {form && (
-        <form onSubmit={fill}>
+        <form onSubmit={submit(() => fill(anyway))}>
           <fieldset className="plain" disabled={busy !== null}>
             <section>
               <h2>{form.job.title}</h2>
@@ -237,7 +260,7 @@ function Filled({
         <p>
           {count(result.filled, "answer")} filled. Review them there, solve the CAPTCHA if
           there is one, and press Submit. Only your resume file has been uploaded so far;
-          the answers are sent when you submit.
+          the answers are sent when you submit. The job is added to your Applications list.
         </p>
       </div>
       {result.problems.length > 0 && (
@@ -294,6 +317,13 @@ function CopyLine({ label, text }: { label: string; text: string }) {
       </div>
     </li>
   );
+}
+
+function submit(action: () => void) {
+  return (event: FormEvent) => {
+    event.preventDefault();
+    action();
+  };
 }
 
 function isDoneOnForm(question: Question): boolean {

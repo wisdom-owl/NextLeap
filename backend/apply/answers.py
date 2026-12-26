@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from backend.apply.facts import Fact, collect_facts, fit, is_working, plain_words
+from backend.apply.facts import Fact, collect_facts, fit, is_working
 from backend.apply.greenhouse import ApplyError, Form, Question, find_school
 from backend.apply.saved import (
     SavedAnswer,
@@ -19,6 +19,7 @@ from backend.apply.suggest import suggest_answers
 from backend.llm.client import LLMError
 from backend.profile.experience import parse_month
 from backend.profile.schema import Profile
+from backend.profile.words import plain_words
 
 # ready: known. check: likely, but look at it. ask: only the user knows.
 # optional: may stay empty. form: the user reads and accepts it on the form itself.

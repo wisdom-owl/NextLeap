@@ -3,6 +3,7 @@
 import html
 import json
 import re
+from datetime import datetime
 from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
@@ -31,6 +32,17 @@ class Job(BaseModel):
     company_name: str
     title: str
     location: str
+
+
+class Posting(BaseModel):
+    """An open job in a company's list."""
+
+    company: str
+    id: str
+    company_name: str
+    title: str
+    location: str
+    posted: datetime
 
 
 class Question(BaseModel):
@@ -87,6 +99,34 @@ def read_form(company: str, job_id: str) -> Form:
         ) from exc
 
 
+def list_jobs(company: str) -> list[Posting]:
+    """Return every open job of a company."""
+    response = _get(f"{_API_URL}/{company}/jobs")
+    if response.status_code != 200:
+        raise ApplyError(f"Greenhouse has no job list for {company}.")
+    return [
+        Posting(
+            company=company,
+            id=str(job["id"]),
+            company_name=_company_name(job.get("company_name") or company),
+            title=" ".join(job["title"].split()),
+            location=(job.get("location") or {}).get("name") or "",
+            posted=job.get("first_published") or job["updated_at"],
+        )
+        for job in response.json()["jobs"]
+    ]
+
+
+def read_description(company: str, job_id: str) -> str:
+    """Return a job's description as plain text, one line per paragraph."""
+    response = _get(f"{_API_URL}/{company}/jobs/{job_id}")
+    if response.status_code != 200:
+        raise _closed()
+    content = html.unescape(response.json().get("content") or "")
+    lines = re.split(r"</(?:p|li|h\d|div)>|<br\s*/?>", content)
+    return "\n".join(line for part in lines if (line := _plain(part)))
+
+
 def find_school(company: str, name: str) -> str | None:
     """Return a school as the company's list spells it, or None if it isn't there."""
     # Some lists number their entries, such as "0 - Other".
@@ -119,9 +159,7 @@ def _parse_form(company: str, job_id: str, page: str) -> Form:
         job=Job(
             company=company,
             id=job_id,
-            company_name=re.sub(
-                r"\s+(job board|careers|jobs)$", "", post["company_name"], flags=re.I
-            ),
+            company_name=_company_name(post["company_name"]),
             title=post["title"].strip(),
             location=post["job_post_location"] or "",
         ),
@@ -253,6 +291,10 @@ def _get(url: str, **query: str) -> httpx.Response:
         raise ApplyError(
             "Could not reach Greenhouse. Check your internet connection and try again."
         ) from exc
+
+
+def _company_name(text: str) -> str:
+    return re.sub(r"\s+(job board|careers|jobs)$", "", text.strip(), flags=re.I)
 
 
 def _closed() -> ApplyError:

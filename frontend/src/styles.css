@@ -335,3 +335,69 @@ nav a[aria-current] {
 details > p {
   margin: 0.75rem 0;
 }
+
+.button {
+  flex: none;
+  padding: 0.6rem 1.5rem;
+  font-weight: 600;
+  color: #fff;
+  text-decoration: none;
+  background: var(--accent);
+  border-radius: 6px;
+}
+
+.button:hover {
+  background: #004d43;
+}
+
+.error .secondary {
+  margin-top: 0.75rem;
+}
+
+/* Scrolls by itself on a phone, so the page doesn't. */
+.table {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 46rem;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.6rem 0.75rem 0.6rem 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+td select {
+  min-width: 9.5rem;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+
+details ul {
+  margin-top: 0.75rem;
+}
+
+nav a,
+nav .brand {
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  nav .page {
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+  }
+
+  nav .brand {
+    width: 100%;
+  }
+}

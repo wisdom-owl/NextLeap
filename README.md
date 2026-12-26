@@ -37,9 +37,24 @@ new resume replaces the contact and resume sections, and keeps your details and 
 you add stay, and roles you remove are not suggested again. The suggestions are a starting point,
 so check them before searching.
 
+### Find jobs
+
+Open **Jobs** and choose **Find jobs**. NextLeap reads the public job lists of the companies it
+knows on Greenhouse and shows the jobs that suit you:
+
+- the title matches one of your roles on the Profile page, or its similar titles
+- it is in one of your preferred locations, or anywhere in your country if you gave none
+- it isn't a senior or intern job (senior ones are included once you have 5 years)
+- it asks for at most 1 year more experience than you have, or doesn't say
+
+These are fixed rules, without AI, and nothing about you is sent. The jobs that were left out are
+listed below with the reason. **Add companies** takes names or job links, one per line. Check that
+each company found is the one you meant. The starting companies are in
+`backend/jobs/companies.json`, and your results are in `data/jobs.json`.
+
 ### Apply for a job
 
-1. Open **Apply**, paste a job link and choose **Read form**. Links from greenhouse.io work, and
+1. Choose **Apply** next to a job, or open **Apply**, paste a job link and choose **Read form**. Links from greenhouse.io work, and
    links on a company's own site that contain `gh_jid=`.
 2. Answer what is under **Needs you**, and look over **Please check**.
 3. Choose **Fill form**. A new Edge window opens with the form filled in and your resume attached.
@@ -54,6 +69,22 @@ country. To forget an answer, empty it and fill the form again.
 
 If you uploaded your resume before this feature existed, upload it once more so that the file
 itself is kept (`data/resume.pdf`).
+
+### Your applications
+
+**Applications** lists every job you opened a form for, and **Download Excel** saves the list as a
+spreadsheet. The list itself is `data/applications.json`.
+
+| Status | Meaning |
+|---|---|
+| Form open | The form's window is still open |
+| Applied | The company's confirmation page appeared, or you set it yourself |
+| Not submitted | The window was closed without submitting |
+| Not sure | NextLeap lost track. Check your email and set the status yourself |
+
+NextLeap won't open a form for a job you already applied to. It warns you if you applied to the
+same company in the last 60 days for a similar role, or 30 days for a different one. You can
+change both numbers on the page. Jobs that are "Not submitted" don't count.
 
 The app can only be opened on this computer.
 
@@ -86,7 +117,9 @@ npm --prefix frontend run dev
 ```
 backend/            Python
   api/              web API, also serves the built UI
+  applications/     the list of jobs applied to, and the rules against repeats
   apply/            reads application forms, answers and fills them
+  jobs/             finds jobs that suit the user
   llm/              talks to the AI model
   profile/          resume to profile data
   tests/

@@ -7,14 +7,35 @@ Nothing here presses Submit: only the user sends an application.
 import re
 import subprocess
 import sys
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
 
+from playwright.sync_api import (
+    BrowserContext,
+    Frame,
+    Locator,
+    Page,
+    Playwright,
+    Request,
+    Response,
+    sync_playwright,
+)
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Locator, Page, sync_playwright
 from pydantic import BaseModel, ValidationError
 
-from backend.apply.facts import plain_words
-from backend.apply.greenhouse import ApplyError, Form, Question
+from backend.applications.store import (
+    Application,
+    ApplicationsError,
+    add_open,
+    close_window,
+    confirm_applied,
+    hold_window,
+)
+from backend.apply.greenhouse import ApplyError, Form, Job, Question
+from backend.profile.words import plain_words
 
 _WAIT_MS = 6_000
 # Long lists are searched by typing, because only their start is loaded.
@@ -208,34 +229,102 @@ def _attach(page: Page, question: Question, task: Task) -> None:
         raise _NotFilledError("Attach your resume yourself.") from exc
 
 
-def _wait_until_closed(page: Page) -> None:
-    context = page.context
-    while context.pages:
-        context.pages[0].wait_for_event("close", timeout=0)
+def watch_submission(
+    context: BrowserContext, job_id: str, on_applied: Callable[[], None]
+) -> Callable[[], Literal["not_submitted", "unsure"]]:
+    """Call `on_applied` when the form is confirmed as received.
+
+    Returns a function that says how an unconfirmed form ended.
+    """
+    sent = False
+
+    def is_submission(request: Request) -> bool:
+        path = urlsplit(request.url).path
+        return request.method == "POST" and path.endswith(f"/jobs/{job_id}")
+
+    def note_request(request: Request) -> None:
+        nonlocal sent
+        if is_submission(request):
+            sent = True
+
+    def note_response(response: Response) -> None:
+        nonlocal sent
+        # Refused, for example because of the CAPTCHA, so nothing was submitted.
+        if response.status >= 400 and is_submission(response.request):
+            sent = False
+
+    def note_address(frame: Frame) -> None:
+        address = urlsplit(frame.url)
+        is_this_job = f"token={job_id}" in address.query.split("&") or (
+            f"/jobs/{job_id}/" in address.path
+        )
+        if address.path.endswith("/confirmation") and is_this_job:
+            on_applied()
+
+    def watch_page(page: Page) -> None:
+        page.on("framenavigated", note_address)
+
+    context.on("request", note_request)
+    context.on("response", note_response)
+    context.on("page", watch_page)
+    for page in context.pages:
+        watch_page(page)
+    return lambda: "unsure" if sent else "not_submitted"
+
+
+def _review(page: Page, job: Job) -> None:
+    """Record what the user does with the form until its window is closed."""
+    key = (job.company, job.id)
+    outcome = watch_submission(page.context, job.id, lambda: confirm_applied(*key))
+    try:
+        while page.context.pages:
+            page.context.pages[0].wait_for_event("close", timeout=0)
+    except PlaywrightError:
+        pass  # The whole browser was closed.
+    finally:
+        close_window(*key, outcome())
+
+
+def _open_and_fill(playwright: Playwright, task: Task) -> tuple[Page, Result]:
+    browser = playwright.chromium.launch(
+        channel="msedge", headless=False, args=["--start-maximized"]
+    )
+    page = browser.new_context(no_viewport=True).new_page()
+    page.goto(task.url, timeout=30_000)
+    wait_until_ready(page)
+    return page, fill(page, task)
+
+
+def _explain(error: PlaywrightError) -> str:
+    if "is not found" in str(error) or "Executable doesn't exist" in str(error):
+        return "Microsoft Edge wasn't found. NextLeap needs it to fill forms."
+    return "The form didn't open. Check your internet and try again."
 
 
 def main() -> int:
     task = Task.model_validate_json(sys.stdin.buffer.read())
+    job = task.form.job
     try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(
-                channel="msedge", headless=False, args=["--start-maximized"]
+        with hold_window(job.company, job.id), sync_playwright() as playwright:
+            page, result = _open_and_fill(playwright, task)
+            add_open(
+                Application(
+                    company=job.company,
+                    job_id=job.id,
+                    company_name=job.company_name,
+                    title=job.title,
+                    location=job.location,
+                    url=task.url,
+                    date=datetime.now(UTC),
+                )
             )
-            page = browser.new_context(no_viewport=True).new_page()
-            page.goto(task.url, timeout=30_000)
-            wait_until_ready(page)
-            result = fill(page, task)
             print(result.model_dump_json(), flush=True)
-            _wait_until_closed(page)
+            _review(page, job)
+    # Nobody reads these once the form is filled and the first line is printed.
+    except ApplicationsError as exc:
+        print(Result(error=str(exc)).model_dump_json(), flush=True)
     except PlaywrightError as exc:
-        if "is not found" in str(exc) or "Executable doesn't exist" in str(exc):
-            error = "Microsoft Edge wasn't found. NextLeap needs it to fill forms."
-        else:
-            error = (
-                "The form didn't open. Check your internet connection and try again."
-            )
-        # Ignored if the form was already filled and the window has just closed.
-        print(Result(error=error).model_dump_json(), flush=True)
+        print(Result(error=_explain(exc)).model_dump_json(), flush=True)
     return 0
 
 
