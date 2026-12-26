@@ -54,6 +54,8 @@ def wishes(places=(), months=29):
         ("Shares vest over 4 years. No experience needed.", None),
         ("A 4 year degree or experience", None),
         ("Founded 12 years ago by experienced people", None),
+        ("You must be at least 18 years of age.", None),
+        ("Minimum 21 years old. 2+ years of experience.", 2),
         ("We value curiosity.", None),
     ],
 )
@@ -117,6 +119,7 @@ def test_level_depends_on_the_user():
         ("Indianapolis, Indiana", [], False),
         ("Hybrid in Bangalore, India", ["Bengaluru"], True),
         ("Pune, India", ["Bengaluru"], False),
+        ("HSR Layout, BLR", ["Bengaluru"], True),
         ("Remote, India", ["Remote"], True),
         ("Remote, US", ["remote"], False),
         ("Berlin, Germany", ["Berlin"], True),

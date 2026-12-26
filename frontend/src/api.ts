@@ -139,6 +139,8 @@ export interface PreparedForm {
   url: string;
   questions: Question[];
   warning: string;
+  /** What may rule the user out, each with the reason. */
+  dealbreakers: string[];
 }
 
 export interface FillResult {
@@ -284,6 +286,7 @@ export interface BatchJob {
     | "unsure";
   reason: string;
   warning: string;
+  dealbreakers: string[];
   problems: FillResult["problems"];
 }
 

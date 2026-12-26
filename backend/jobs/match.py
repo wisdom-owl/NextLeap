@@ -26,7 +26,7 @@ _SENIOR = {
 # "Software Engineer, Test Automation" is another job than "Software Engineer".
 _OTHER_WORK = {"test", "testing", "qa", "gtm", "sales"}
 _SAME_CITIES = [
-    {"bengaluru", "bangalore"},
+    {"bengaluru", "bangalore", "blr"},
     {"gurugram", "gurgaon"},
     {"mumbai", "bombay"},
     {"delhi", "new delhi", "delhi ncr", "ncr"},
@@ -53,7 +53,8 @@ _NOT_ASKED = re.compile(
     re.IGNORECASE,
 )
 _NOT_ASKED_AFTER = re.compile(
-    r"^\W*(ago|old|in business|of history|degree|in a row|running)\b", re.IGNORECASE
+    r"^\W*(ago|old|of age|in business|of history|degree|in a row|running)\b",
+    re.IGNORECASE,
 )
 _OPTIONAL = re.compile(
     r"\b(preferred|preferably|nice to have|bonus|ideally|desirable)\b", re.IGNORECASE

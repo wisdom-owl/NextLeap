@@ -18,6 +18,7 @@ function item(company: string, status: BatchJob["status"], reason = ""): BatchJo
     status,
     reason,
     warning: "",
+    dealbreakers: [],
     problems: [],
   };
 }
@@ -66,6 +67,15 @@ beforeEach(() => vi.stubGlobal("fetch", fetchMock));
 afterEach(() => {
   cleanup();
   fetchMock.mockReset();
+});
+
+test("says what may rule the user out", async () => {
+  const reason = 'Asks "Do you have 5+ years?" Your resume shows 2 years in total.';
+  open({ ...BATCH, items: [{ ...item("Acorn", "ready"), dealbreakers: [reason] }] });
+  await screen.findByRole("heading", { name: "May rule you out" });
+  expect(screen.getByText(reason)).toBeTruthy();
+  // It stays the user's choice.
+  expect(screen.getByRole("button", { name: "Open now: Engineer at Acorn" })).toBeTruthy();
 });
 
 /** Every request returns the batch as it is now. */

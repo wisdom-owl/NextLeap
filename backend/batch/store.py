@@ -112,6 +112,7 @@ class ItemView(BaseModel):
     status: Status
     reason: str
     warning: str
+    dealbreakers: list[str]
     problems: list[Problem]
 
 
@@ -150,6 +151,7 @@ def view_batch(profile_updated_at: datetime) -> BatchView:
                 status=status,
                 reason=item.reason,
                 warning=item.form.warning if item.form else "",
+                dealbreakers=item.form.dealbreakers if item.form else [],
                 problems=item.problems,
             )
             for item, status in zip(batch.items, statuses, strict=True)

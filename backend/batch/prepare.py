@@ -84,6 +84,8 @@ def open_next() -> bool:
         # A form the user asked for comes first.
         wanted = [item for item in batch.items if item.wanted]
         ready = [i for i in batch.items if status_of(i, applications) == "ready"]
+        # The user's time goes to the better chances first.
+        ready.sort(key=lambda item: bool(item.form and item.form.dealbreakers))
         choice = wanted or (ready if batch.reviewing else [])
         if not choice:
             still_preparing = any(

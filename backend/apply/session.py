@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from backend.applications.repeat import check_company, check_same_job
 from backend.applications.store import load_applications
 from backend.apply.answers import Answer, check_answers, prepare, remember
+from backend.apply.dealbreakers import find_dealbreakers
 from backend.apply.filler import Result, Task, open_filled_form
 from backend.apply.forms import ApplyError, Form, Job, Question, SiteName, is_resume
 from backend.apply.saved import ANSWERS_PATH, load_answers, save_answers
@@ -28,6 +29,8 @@ class PreparedForm(BaseModel):
     url: str
     questions: list[FormQuestion]
     warning: str
+    # What may rule the user out. It never stops them from applying.
+    dealbreakers: list[str] = []
 
     def as_form(self) -> Form:
         questions = [
@@ -67,6 +70,7 @@ def prepare_form(
             for question in form.questions
         ],
         warning=warning,
+        dealbreakers=find_dealbreakers(form, profile, answers),
     )
 
 

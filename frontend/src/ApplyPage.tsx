@@ -9,6 +9,7 @@ import {
   type Status,
 } from "./api";
 import { TextField } from "./components/fields";
+import { Dealbreakers } from "./components/Dealbreakers";
 import { QuestionField } from "./components/QuestionField";
 
 type Answers = Record<string, string[]>;
@@ -119,6 +120,7 @@ export function ApplyPage({ startWith = "" }: { startWith?: string }) {
                 {[form.job.company_name, form.job.location].filter(Boolean).join(", ")}
               </p>
               {form.warning && <p className="notice warning">{form.warning}</p>}
+              <Dealbreakers reasons={form.dealbreakers} />
             </section>
             <Group
               title="Needs you"

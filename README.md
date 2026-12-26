@@ -103,6 +103,11 @@ itself is kept (`data/resume.pdf`).
    its window; the next one then opens by itself. **Pause** stops after the open form, and
    **Skip** leaves a job for later. To skip a form that is already open, close its window.
 
+**May rule you out** marks a form that asks for something your profile doesn't have: over a year more
+experience than you have in total, an office in another city when you won't relocate, or permission
+to work when you answered No before. You can still apply, but these forms open last. NextLeap says
+nothing when it isn't sure, so fill in **Relocate** and your preferred locations on the Profile page.
+
 Only one form is open at a time. A form that can't be prepared or opened shows the reason, and the
 others go on. You can close NextLeap at any time: the batch is kept in `data/batch.json` and
 continues when you start the app again, but forms only open after **Start reviewing**.

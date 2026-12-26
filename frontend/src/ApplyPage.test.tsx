@@ -38,6 +38,7 @@ const FORM: PreparedForm = {
     question("Website", { status: "optional", required: false }),
   ],
   warning: "",
+  dealbreakers: [],
 };
 
 const fetchMock = vi.fn<typeof fetch>();

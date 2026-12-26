@@ -10,6 +10,7 @@ import {
   setReviewing,
   type SharedQuestion,
 } from "./api";
+import { Dealbreakers } from "./components/Dealbreakers";
 import { QuestionField } from "./components/QuestionField";
 
 const STATUS_NAMES: Record<BatchJob["status"], string> = {
@@ -276,6 +277,7 @@ function JobRow({ item, run }: { item: BatchJob; run: Run }) {
       </div>
       {status === "failed" && <p className="notice warning">{item.reason}</p>}
       {isClosed && item.warning && <p className="meta">{item.warning}</p>}
+      {isClosed && <Dealbreakers reasons={item.dealbreakers} />}
       {status === "open" && item.problems.length > 0 && (
         <div className="notice warning">
           <h4>Fill these in yourself</h4>
