@@ -92,7 +92,8 @@ def _check_jobs(page: Page, report: Report) -> None:
     page.reload()
     page.get_by_role("button", name="Find jobs").click()
     heading = page.get_by_role("heading", name=re.compile("jobs? suits? you"))
-    heading.wait_for(timeout=90_000)
+    # It reads the job lists of every company NextLeap knows.
+    heading.wait_for(timeout=600_000)
     before = int(heading.inner_text().split()[0])
     print(f"     {heading.inner_text()}")
     report.true("jobs found", before > 0, "none")
@@ -280,7 +281,7 @@ def _check_report(page: Page, report: Report) -> None:
     page.get_by_label("Time").fill(f"{soon:%H:%M}")
     page.get_by_role("button", name="Save").click()
     page.get_by_text("Next run:").wait_for()
-    page.get_by_role("heading", name=re.compile("^Report of")).wait_for(timeout=240_000)
+    page.get_by_role("heading", name=re.compile("^Report of")).wait_for(timeout=900_000)
 
     [entry] = page.request.get(f"{_APP}/api/nightly").json()["reports"]
     found = page.request.get(f"{_APP}/api/reports/{entry['name']}").json()

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from backend.api import app as api
 from backend.applications import store as applications
 from backend.applications.store import Application, add_open, close_window
-from backend.apply import greenhouse, session
+from backend.apply import greenhouse, session, web
 from backend.apply.filler import Result
 from backend.apply.forms import ApplyError, Form, Job, Question
 from backend.jobs import search
@@ -23,7 +23,8 @@ def offline(monkeypatch):
     def refuse(*args, **kwargs):
         raise httpx.ConnectError("Tests are offline.")
 
-    monkeypatch.setattr(httpx, "request", refuse)
+    monkeypatch.setattr(web._client, "request", refuse)
+    monkeypatch.setattr(web, "_RETRY_SECONDS", 0)
 
 
 @pytest.fixture

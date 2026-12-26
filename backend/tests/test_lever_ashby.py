@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from backend.apply import ashby, lever
+from backend.apply import ashby, lever, web
 from backend.apply.answers import prepare
 from backend.apply.filler import Task, fill, watch_submission
 from backend.apply.forms import ApplyError
@@ -88,7 +88,7 @@ def replies(monkeypatch):
     def request(method, url, **content):
         return found.get(url, httpx.Response(404, text="<title>Not found</title>"))
 
-    monkeypatch.setattr(httpx, "request", request)
+    monkeypatch.setattr(web._client, "request", request)
     return found
 
 
@@ -415,7 +415,7 @@ def test_tries_twice_to_reach_a_site(monkeypatch):
             raise httpx.ReadTimeout("slow")
         return httpx.Response(200, json=[LEVER_JOB])
 
-    monkeypatch.setattr(httpx, "request", request)
+    monkeypatch.setattr(web._client, "request", request)
     assert len(lever.list_jobs("acme")) == 1
 
 

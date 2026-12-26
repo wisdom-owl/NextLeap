@@ -140,7 +140,7 @@ def boards(monkeypatch, tmp_path):
     starting.write_text(
         '{"greenhouse": {"acorn": "Acorn", "birch": "Birch"}}', encoding="utf-8"
     )
-    monkeypatch.setattr(module, "_STARTING_COMPANIES", starting)
+    monkeypatch.setattr(module, "STARTING_COMPANIES", starting)
     boards = {"acorn": [], "birch": []}
 
     def list_jobs(company):
@@ -232,6 +232,19 @@ def test_names_companies_that_cannot_be_reached(boards, profile):
     boards.clear()
     with pytest.raises(JobsError, match="Could not reach any job list"):
         find_jobs(profile)
+    assert len(load_search().jobs) == 1
+
+
+def test_an_odd_job_list_does_not_stop_the_search(boards, profile, monkeypatch):
+    boards["acorn"] = [("Software Engineer", "Pune", "")]
+    list_jobs = greenhouse.list_jobs
+
+    def odd(company):
+        return {}["jobs"] if company == "birch" else list_jobs(company)
+
+    monkeypatch.setattr(greenhouse, "list_jobs", odd)
+    find_jobs(profile)
+    assert load_search().unreachable == ["Birch"]
     assert len(load_search().jobs) == 1
 
 

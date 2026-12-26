@@ -69,7 +69,7 @@ test("searches, and explains what was left out", async () => {
   expect(screen.getByText("2 of your skills: Python, SQL")).toBeTruthy();
   expect(screen.getByText("You planned to wait until 24 Feb 2027.")).toBeTruthy();
   expect(screen.getByText("Ask for more experience (1)")).toBeTruthy();
-  expect(screen.getByText("Couldn't read the jobs of: Birch")).toBeTruthy();
+  expect(screen.getByText("Couldn't read the jobs of 1 company")).toBeTruthy();
 });
 
 test("prepares the ticked jobs, starting with the suggested ones", async () => {

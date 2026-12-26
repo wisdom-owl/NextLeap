@@ -28,7 +28,7 @@ from backend.profile.experience import months_worked
 from backend.profile.schema import Profile
 
 JOBS_PATH = Path("data/jobs.json")
-_STARTING_COMPANIES = Path(__file__).with_name("companies.json")
+STARTING_COMPANIES = Path(__file__).with_name("companies.json")
 # Quick enough, without putting a load on the systems.
 _REQUESTS_AT_ONCE = 8
 
@@ -92,7 +92,7 @@ def find_jobs(profile: Profile) -> None:
         )
     companies = all_companies(load_search())
     with ThreadPoolExecutor(_REQUESTS_AT_ONCE) as pool:
-        lists = list(pool.map(_try_list_jobs, companies))
+        lists = list(pool.map(lambda c: _try_list_jobs(c, wishes), companies))
         unreachable = [
             company.name
             for company, jobs in zip(companies, lists, strict=True)
@@ -103,12 +103,7 @@ def find_jobs(profile: Profile) -> None:
                 "Could not reach any job list. Check your internet connection and "
                 "try again."
             )
-        in_place = [
-            posting
-            for jobs in lists
-            for posting in jobs or []
-            if is_in_place(posting.location, wishes)
-        ]
+        in_place = [posting for jobs in lists for posting in jobs or []]
         found = list(pool.map(lambda posting: _judge(posting, wishes), in_place))
     with change_search() as saved:
         saved.searched_at = datetime.now(UTC)
@@ -180,23 +175,31 @@ def add_companies(companies: list[Company]) -> None:
 
 
 def all_companies(search: Search) -> list[Company]:
-    starting = json.loads(_STARTING_COMPANIES.read_text(encoding="utf-8"))
+    return starting_companies() + search.added
+
+
+def starting_companies() -> list[Company]:
+    starting = json.loads(STARTING_COMPANIES.read_text(encoding="utf-8"))
     return [
         Company(site=site, id=id, name=name)
         for site, companies in starting.items()
         for id, name in companies.items()
-    ] + search.added
+    ]
 
 
 def change_search() -> AbstractContextManager[Search]:
     return change_file(JOBS_PATH, Search, JobsError)
 
 
-def _try_list_jobs(company: Company) -> list[Posting] | None:
+def _try_list_jobs(company: Company, wishes: Wishes) -> list[Posting] | None:
+    """Return a company's jobs in the right place, or None if they can't be read."""
     try:
         jobs = SITES[company.site].list_jobs(company.id)
-    except ApplyError:
+    # One company's odd list must not stop the search of all the others.
+    except (ApplyError, KeyError, TypeError, ValueError):
         return None
+    # At once, as the other jobs' descriptions would fill the memory.
+    jobs = [job for job in jobs if is_in_place(job.location, wishes)]
     for job in jobs:
         job.company_name = job.company_name or company.name
     return jobs

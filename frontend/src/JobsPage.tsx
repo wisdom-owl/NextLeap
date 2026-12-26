@@ -94,7 +94,7 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
             </div>
             <p role="status">
               {searching
-                ? `Reading the job lists of ${found.companies} companies. This takes about 10 seconds.`
+                ? `Reading the job lists of ${found.companies} companies. This takes about 2 minutes.`
                 : describe(found)}
             </p>
             {found.outdated && !searching && (
@@ -103,9 +103,13 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
               </p>
             )}
             {found.unreachable.length > 0 && (
-              <p className="notice warning">
-                Couldn't read the jobs of: {found.unreachable.join(", ")}
-              </p>
+              <details>
+                <summary>
+                  Couldn't read the jobs of {found.unreachable.length}{" "}
+                  {found.unreachable.length === 1 ? "company" : "companies"}
+                </summary>
+                <p>{found.unreachable.join(", ")}</p>
+              </details>
             )}
             {free.length > 0 && (
               <div className="role-title">

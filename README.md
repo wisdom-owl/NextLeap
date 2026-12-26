@@ -51,8 +51,21 @@ for their applications. A job is shown if:
 
 These are fixed rules, without AI, and nothing about you is sent. The jobs that were left out are
 listed below with the reason. **Add companies** takes names or job links, one per line, and looks
-in all three systems. Check that each company found is the one you meant. The starting companies
-are in `backend/jobs/companies.json`, and your results are in `data/jobs.json`.
+in all three systems. Check that each company found is the one you meant. A search takes about
+2 minutes. Your results are in `data/jobs.json`.
+
+The starting companies are in `backend/jobs/companies.json`. Most were chosen because they had a
+job in India when the list was made, from the
+[career-ops employer registry](https://github.com/career-ops-hq/career-ops/tree/main/employers) by
+Santiago Fernández de Valderrama, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). To add companies that started hiring in
+India since then, download that project and run this, which takes about 15 minutes:
+
+```powershell
+.venv\Scripts\python -m backend.jobs.collect "C:\path\to\career-ops\employers\boards"
+```
+
+It keeps the companies already there. If it is interrupted, run it again to continue.
 
 ### Apply for a job
 
@@ -201,7 +214,7 @@ Two more checks use the running app, as a made-up person in a temporary folder. 
 `data/` and never send an application:
 
 ```powershell
-.venv\Scripts\python -m backend.checks.whole_app       # resume to report, about 4 minutes
+.venv\Scripts\python -m backend.checks.whole_app       # resume to report, about 8 minutes
 .venv\Scripts\python -m backend.checks.real_forms 3    # 3 real forms per system, 1-2 minutes
 ```
 

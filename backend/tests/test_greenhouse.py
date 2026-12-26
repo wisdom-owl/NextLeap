@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from backend.apply import greenhouse
+from backend.apply import web as web_module
 from backend.apply.forms import ApplyError
 from backend.apply.greenhouse import (
     find_job,
@@ -21,13 +22,13 @@ def web(monkeypatch):
     """Fake responses by address, so no test reaches the internet."""
     replies = {}
 
-    def request(method, url, params, timeout):
+    def request(method, url, params):
         reply = replies[url]
         if isinstance(reply, Exception):
             raise reply
         return reply
 
-    monkeypatch.setattr(httpx, "request", request)
+    monkeypatch.setattr(web_module._client, "request", request)
     return replies
 
 

@@ -5,6 +5,7 @@ import os
 import sys
 from datetime import UTC, datetime, time, timedelta
 from io import BytesIO
+from time import monotonic
 from unittest.mock import MagicMock
 
 import httpx
@@ -238,10 +239,20 @@ def test_summary():
 
 def test_a_site_that_is_down_is_not_a_closed_job(monkeypatch):
     answers = MagicMock(return_value=httpx.Response(503))
-    monkeypatch.setattr(httpx, "request", answers)
+    monkeypatch.setattr(web._client, "request", answers)
     with pytest.raises(TemporaryError, match="has a problem now"):
         web.get("https://jobs.example/1")
     assert answers.call_count == 2
+
+
+def test_requests_to_a_strict_site_are_spaced(monkeypatch):
+    answers = MagicMock(return_value=httpx.Response(200))
+    monkeypatch.setattr(web._client, "request", answers)
+    monkeypatch.setattr(web, "_SPACING", {"strict.example": 0.1})
+    started = monotonic()
+    for _ in range(3):
+        web.get("https://strict.example/1")
+    assert monotonic() - started >= 0.2
 
 
 def test_the_log_leaves_out_what_an_error_says():
