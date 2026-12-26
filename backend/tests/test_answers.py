@@ -118,6 +118,64 @@ def test_known_facts_are_ready_without_ai(profile, ai, question, expected):
     assert not ai.asked
 
 
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("Salary expectations", "18 LPA"),
+        ("What are your compensation expectations?", "18 LPA"),
+        ("Desired salary", "18 LPA"),
+        ("What is your expected annual CTC (in LPA)?", "18 LPA"),
+        ("Please share your compensation expectations for this role.", "18 LPA"),
+        ("Current compensation", "12 LPA"),
+        ("Current Compensation (Yearly)", "12 LPA"),
+        ("What is your official notice period?", "60 days"),
+        ("How long is your notice period?", "60 days"),
+        ("How much notice do you need to give?", "60 days"),
+        ("Contact number", "+91 98765 43210"),
+        ("Mobile phone", "+91 98765 43210"),
+    ],
+)
+def test_other_wordings_of_known_facts_need_no_ai(profile, ai, label, expected):
+    profile.details.expected_ctc_lpa = 18
+    result = answer(label, profile)
+    assert (result.values, result.status) == ([expected], "ready")
+    assert not ai.asked
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Are you willing to relocate?",
+        "Open to relocation",
+        "Are you willing to relocate for this position if required?",
+    ],
+)
+def test_relocation_is_answered_without_ai_but_checked(profile, ai, label):
+    result = answer((label, YES_NO), profile)
+    assert (result.values, result.status) == (["Yes"], "check")
+    profile.details.relocate = None
+    assert answer((label, YES_NO), profile).status == "ask"
+    assert not ai.asked
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Position",
+        "Start date",
+        "Emergency contact number",
+        "Are you willing to relocate to Germany?",
+        "Desired monthly salary",
+        "Salary expectations in USD",
+        "What are your base salary expectations for this role?",
+        "What is your current CTC? Expected CTC?",
+    ],
+)
+def test_unclear_wordings_are_not_answered_by_rules(profile, ai, label):
+    profile.details.expected_ctc_lpa = 18
+    assert answer(label, profile).status == "ask"
+
+
 def test_fact_that_fits_two_options_is_asked(profile, ai):
     result = answer(("Notice period", ["30-60 days", "60-90 days"]), profile)
     assert result.status == "ask"

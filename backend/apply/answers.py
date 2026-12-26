@@ -80,12 +80,21 @@ _BY_ID = {
 # Changed on the Profile page, so a form never keeps an old phone number.
 _NOT_SAVED = {"full_name", "first_name", "last_name", "email", "phone"}
 
-_YOUR = r"(what is |what s |who is |where is )?(the name of )?(your )?"
+_YOUR = (
+    r"(please (share|provide|indicate) |what is |what are |what s |who is |where is )?"
+    r"(the name of )?(your )?"
+)
+_PAY_WORDS = r"(annual )?(ctc|salary|compensation|pay)"
+_PAY_END = r"( in (lpa|lakhs)| yearly)?( for this (role|position))?"
 _NOW = r"current( or (previous|most recent|last))? "
 # Wordings common enough to recognise without the AI. The last item says if the
 # user should still check the answer.
 _BY_WORDING = [
-    (r"(phone|mobile)( number)?", "phone", False),
+    (
+        r"(phone|mobile|cell)( phone)?( number)?|(contact|telephone) number",
+        "phone",
+        False,
+    ),
     (_YOUR + r"preferred name( if applicable)?", "first_name", False),
     (r"linkedin( profile)?( url| link)?", "linkedin", False),
     (r"github( profile| other)?( url| link)?", "github", False),
@@ -103,9 +112,23 @@ _BY_WORDING = [
     ),
     (_YOUR + r"current country of residence", "country", False),
     (r".*\bcountry where you currently reside", "country", False),
-    (_YOUR + r"(current )?notice period( in days)?", "notice_period", False),
-    (_YOUR + r"current (ctc|salary)( in (lpa|lakhs))?", "current_ctc", False),
-    (_YOUR + r"expected (ctc|salary)( in (lpa|lakhs))?", "expected_ctc", False),
+    (_YOUR + r"(current |official )?notice period( in days)?", "notice_period", False),
+    (
+        r"how long is your notice period|"
+        r"how much notice( (do you (need|have) to|must you) give)?",
+        "notice_period",
+        False,
+    ),
+    (_YOUR + "current " + _PAY_WORDS + _PAY_END, "current_ctc", False),
+    (_YOUR + "(expected|desired) " + _PAY_WORDS + _PAY_END, "expected_ctc", False),
+    (_YOUR + _PAY_WORDS + " expectations?" + _PAY_END, "expected_ctc", False),
+    # To be checked, as the answer may depend on where the job is.
+    (
+        r"(are you )?(willing to relocate|open to (relocation|relocating))"
+        r"( for this (role|position))?( if (necessary|needed|required))?",
+        "willing_to_relocate",
+        True,
+    ),
     (
         _YOUR + r"total (years? of )?(work |professional )?experience( .*)?",
         "total_experience",
