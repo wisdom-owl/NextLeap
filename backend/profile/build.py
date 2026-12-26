@@ -20,7 +20,7 @@ from backend.profile.parser import (
     map_strings,
     parse_resume,
 )
-from backend.profile.schema import Details, Personal, Profile, Resume
+from backend.profile.schema import Details, Personal, Profile, Resume, Search
 
 PROFILE_PATH = Path("data/profile.json")
 
@@ -30,17 +30,20 @@ class ProfileError(Exception):
 
 
 def update_from_pdf(pdf: Path) -> tuple[Profile, list[str]]:
-    """Build and save the profile for a resume, keeping the user's saved details."""
+    """Build and save the profile for a resume, keeping what the user entered."""
     saved = load_profile(PROFILE_PATH)
     markdown = extract_pdf(pdf)
-    profile, warnings = build_profile(markdown, saved.details if saved else Details())
+    profile, warnings = build_profile(markdown, saved)
     save_profile(profile, PROFILE_PATH)
     MARKDOWN_PATH.write_text(markdown, encoding="utf-8")
     return profile, warnings
 
 
-def build_profile(markdown: str, details: Details) -> tuple[Profile, list[str]]:
-    """Return the profile for a resume, and warnings the user should check."""
+def build_profile(markdown: str, saved: Profile | None) -> tuple[Profile, list[str]]:
+    """Return the profile for a resume, and warnings the user should check.
+
+    Details and roles come from the saved profile, if there is one.
+    """
     contact = hide_contact(markdown)
     parsed = parse_resume(contact.text)
 
@@ -51,11 +54,14 @@ def build_profile(markdown: str, details: Details) -> tuple[Profile, list[str]]:
     if not personal.name:
         warnings.insert(0, "Your name was not found. Add it to the profile yourself.")
 
+    now = datetime.now(UTC)
     profile = Profile(
         personal=personal,
         resume=Resume.model_validate(map_strings(parsed.model_dump(), contact.restore)),
-        details=details,
-        updated_at=datetime.now(UTC),
+        details=saved.details if saved else Details(),
+        search=saved.search if saved else Search(),
+        resume_updated_at=now,
+        updated_at=now,
     )
     return profile, warnings
 
@@ -69,6 +75,16 @@ def load_profile(path: Path) -> Profile | None:
     except (ValidationError, UnicodeDecodeError) as exc:
         raise ProfileError(
             f"{path} is damaged. Fix it, or rename it to start a new profile."
+        ) from exc
+
+
+def load_markdown() -> str:
+    """Return the text of the resume the profile was built from."""
+    try:
+        return MARKDOWN_PATH.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise ProfileError(
+            f"{MARKDOWN_PATH} is missing. Upload your resume again."
         ) from exc
 
 

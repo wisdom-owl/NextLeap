@@ -231,3 +231,41 @@ dl {
     grid-template-columns: 1fr;
   }
 }
+
+.secondary {
+  color: var(--accent);
+  background: #fff;
+}
+
+.secondary:hover:enabled {
+  background: #e3f0ee;
+}
+
+.roles {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+.roles > li {
+  display: grid;
+  gap: 0.4rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.role-title {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+section > .notice {
+  margin-top: 0;
+}

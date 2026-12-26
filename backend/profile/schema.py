@@ -9,18 +9,18 @@ from pydantic import BaseModel, ConfigDict, Field
 Lakhs = Annotated[float, Field(ge=0, le=10_000)]
 
 
-class _FromResume(BaseModel):
-    """Base for parts the AI fills in: strict mode needs every field, no extras."""
+class StrictModel(BaseModel):
+    """Base for what the AI fills in: strict mode needs every field, no extras."""
 
     model_config = ConfigDict(extra="forbid")
 
 
-class WorkProject(_FromResume):
+class WorkProject(StrictModel):
     name: str
     highlights: list[str]
 
 
-class Experience(_FromResume):
+class Experience(StrictModel):
     company: str
     title: str | None
     location: str | None
@@ -30,7 +30,7 @@ class Experience(_FromResume):
     highlights: list[str]
 
 
-class PersonalProject(_FromResume):
+class PersonalProject(StrictModel):
     name: str
     context: str | None
     date: str | None
@@ -38,12 +38,12 @@ class PersonalProject(_FromResume):
     highlights: list[str]
 
 
-class SkillGroup(_FromResume):
+class SkillGroup(StrictModel):
     group: str | None
     items: list[str]
 
 
-class Education(_FromResume):
+class Education(StrictModel):
     institution: str
     degree: str | None
     date: str | None
@@ -51,7 +51,7 @@ class Education(_FromResume):
     notes: list[str]
 
 
-class Resume(_FromResume):
+class Resume(StrictModel):
     summary: str | None
     location: str | None
     experience: list[Experience]
@@ -80,8 +80,27 @@ class Details(BaseModel):
     preferred_locations: list[str] = []
 
 
+class Role(BaseModel):
+    title: Annotated[str, Field(min_length=1)]
+    similar_titles: list[str] = []
+    evidence: list[str] = []
+    added_by: Literal["resume", "you"]
+
+
+class Search(BaseModel):
+    """Which jobs to look for."""
+
+    roles: list[Role] = []
+    # Titles the user removed, so they are not suggested again.
+    removed: list[str] = []
+    # The resume_updated_at of the resume the suggestions came from.
+    suggested_from: datetime | None = None
+
+
 class Profile(BaseModel):
     personal: Personal
     resume: Resume
     details: Details
+    search: Search = Search()
+    resume_updated_at: datetime | None = None
     updated_at: datetime

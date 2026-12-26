@@ -36,7 +36,7 @@ def parse_resume(text: str) -> Resume:
     """Return the resume's content as structured fields."""
     resume = generate_json(INSTRUCTIONS, text, Resume)
     # The AI sometimes keeps Markdown despite the instructions.
-    return Resume.model_validate(map_strings(resume.model_dump(), _remove_markdown))
+    return Resume.model_validate(map_strings(resume.model_dump(), remove_markdown))
 
 
 def find_mismatches(resume: Resume, text: str) -> list[str]:
@@ -82,14 +82,21 @@ def map_strings(value: object, change: Callable[[str], str]) -> object:
     return value
 
 
+def appears_in(value: str, text: str) -> bool:
+    """Say whether text contains a value, ignoring formatting differences."""
+    return _is_in(value, _normalize(text))
+
+
 def _is_in(value: str, normalized_text: str) -> bool:
     # Whole words only, so "Java" is not found inside "JavaScript".
     pattern = rf"(?<!\w){re.escape(_normalize(value))}(?!\w)"
     return re.search(pattern, normalized_text) is not None
 
 
-def _remove_markdown(text: str) -> str:
+def remove_markdown(text: str) -> str:
     """Remove bold, italic and underline, and the stray spaces they leave behind."""
+    # The AI sometimes writes a special hyphen that a text search would not find.
+    text = text.replace("\u2011", "-")
     text = re.sub(r"</?u>|\*\*", "", text)
     text = re.sub(r"(?<!\w)_(.+?)_(?!\w)", r"\1", text)
     # Only before punctuation that ends a word, so " .NET" keeps its space.

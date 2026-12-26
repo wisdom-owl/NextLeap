@@ -1,7 +1,7 @@
 # NextLeap
 
 A job application agent, built step by step. So far it can turn a resume PDF into a
-structured profile.
+structured profile and suggest which roles to search for.
 
 ## Setup (Windows PowerShell, Python 3.13, Node 22.12 or newer)
 
@@ -30,13 +30,16 @@ Open http://127.0.0.1:8000 and upload your resume. Press Ctrl+C in the terminal 
 
 Your profile is saved to `data/profile.json` and the resume text to `data/resume.md`. Anything
 listed under "Please check" didn't match the resume exactly, so compare it yourself. Uploading a
-new resume replaces the contact and resume sections, and keeps what you entered under "Your
-details".
+new resume replaces the contact and resume sections, and keeps your details and roles.
+
+**Suggest roles** finds job titles that fit your resume and shows the lines behind each one. Roles
+you add stay, and roles you remove are not suggested again. The suggestions are a starting point,
+so check them before searching.
 
 The app can only be opened on this computer.
 
-**Privacy:** the resume text is sent to Groq to be sorted into fields. Your name, email, phone
-number and links are replaced with placeholders first. Your city, employers, projects and
+**Privacy:** the resume text is sent to Groq to be sorted into fields and to suggest roles. Your
+name, email, phone number and links are replaced with placeholders first. Your city, employers, projects and
 education are sent.
 
 Scanned and password-protected PDFs are not supported.

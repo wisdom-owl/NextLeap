@@ -50,6 +50,7 @@ def test_flags_unknown_link(parsed, markdown):
         ("**<u>Skills</u>**", "Skills"),
         ("Used C++, .NET and my_module", "Used C++, .NET and my_module"),
         ("LINK_1", "LINK_1"),
+        ("On\u2011demand", "On-demand"),
     ],
 )
 def test_removes_formatting_the_ai_left_in(monkeypatch, parsed, answer, expected):

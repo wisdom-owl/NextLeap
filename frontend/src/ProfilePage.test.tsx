@@ -37,6 +37,20 @@ const PROFILE: Profile = {
     relocate: null,
     preferred_locations: [],
   },
+  search: {
+    roles: [
+      {
+        title: "Web Developer",
+        similar_titles: ["Frontend Developer"],
+        evidence: ["Built a hiking map."],
+        added_by: "resume",
+      },
+    ],
+    removed: [],
+    suggested_from: "2026-01-01T00:00:00Z",
+  },
+  resume_updated_at: "2026-01-01T00:00:00Z",
+  experience_months: 29,
   updated_at: "2026-01-01T00:00:00Z",
 };
 const PDF = new File(["%PDF"], "cv.pdf", { type: "application/pdf" });
@@ -65,8 +79,8 @@ function sentBody() {
   return JSON.parse(fetchMock.mock.lastCall![1]!.body as string);
 }
 
-async function openPage() {
-  reply(PROFILE);
+async function openPage(profile = PROFILE) {
+  reply(profile);
   render(<ProfilePage />);
   await screen.findByRole("heading", { name: "Asha Rao" });
 }
@@ -111,6 +125,7 @@ test("saves edited contact and details", async () => {
       relocate: false,
       preferred_locations: ["Bengaluru", "Remote"],
     },
+    search: PROFILE.search,
   });
 });
 
@@ -173,4 +188,73 @@ test("project links can only open websites", async () => {
   const link = screen.getByRole<HTMLAnchorElement>("link", { name: "View project" });
   expect(link.href).toMatch(/^https:|^$/);
   expect(link.getAttribute("href")).toBe("https://javascript:alert(1)");
+});
+
+test("shows roles with the reasons and experience", async () => {
+  await openPage();
+  screen.getByText("About 2 years 5 months of experience.");
+  screen.getByText("Also searches for Frontend Developer");
+  screen.getByText("Built a hiking map.");
+  expect(screen.queryByText(/earlier resume/)).toBeNull();
+});
+
+test("adds and removes roles", async () => {
+  await openPage();
+  await userEvent.click(screen.getByRole("button", { name: "Remove Web Developer" }));
+  screen.getByText(/Won't be suggested again: Web Developer/);
+  await userEvent.type(field("Add a role"), "Data Engineer{enter}");
+  await userEvent.type(field("Add a role"), "data engineer");
+  screen.getByText("data engineer is already in the list.");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  reply(PROFILE);
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("Saved.");
+  expect(sentBody().search).toEqual({
+    ...PROFILE.search,
+    roles: [
+      { title: "Data Engineer", similar_titles: [], evidence: [], added_by: "you" },
+    ],
+    removed: ["Web Developer"],
+  });
+});
+
+test("adding a removed role brings it back", async () => {
+  await openPage({ ...PROFILE, search: { ...PROFILE.search, removed: ["Tester"] } });
+  await userEvent.type(field("Add a role"), "tester");
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  screen.getByRole("heading", { name: "tester" });
+  expect(screen.queryByText(/Won't be suggested again/)).toBeNull();
+});
+
+test("suggests roles once changes are saved", async () => {
+  await openPage({ ...PROFILE, search: { ...PROFILE.search, roles: [] } });
+  const suggest = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Suggest roles",
+  });
+  await userEvent.type(field("Phone"), "5");
+  expect(suggest.disabled).toBe(true);
+  await userEvent.clear(field("Phone"));
+
+  reply(PROFILE);
+  await userEvent.click(suggest);
+  await screen.findByRole("heading", { name: "Web Developer" });
+});
+
+test("failed suggestions keep the current roles", async () => {
+  await openPage();
+  reply({ detail: "Groq's free limit is reached." }, 502);
+  await userEvent.click(screen.getByRole("button", { name: "Suggest roles" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("free limit");
+  screen.getByRole("heading", { name: "Web Developer" });
+});
+
+test("says when roles or experience need attention", async () => {
+  await openPage({
+    ...PROFILE,
+    resume_updated_at: "2026-02-02T00:00:00Z",
+    experience_months: null,
+  });
+  screen.getByText(/came from an earlier resume/);
+  screen.getByText(/couldn't be worked out/);
 });

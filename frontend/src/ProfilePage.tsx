@@ -4,23 +4,28 @@ import {
   getProfile,
   type Profile,
   saveProfile,
+  type Search,
+  suggestRoles,
   uploadResume,
 } from "./api";
 import { ContactForm } from "./components/ContactForm";
 import { DetailsForm } from "./components/DetailsForm";
 import { ResumeUpload } from "./components/ResumeUpload";
 import { ResumeView } from "./components/ResumeView";
+import { RolesForm } from "./components/RolesForm";
 
 const REPLACE_QUESTION =
   "Replace your contact information and resume sections with this resume? " +
-  "What you entered under Your details is kept.";
+  "Your details and roles are kept.";
+
+type Action = "uploading" | "suggesting" | "saving";
 
 export function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [draft, setDraft] = useState<Editable | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"uploading" | "saving" | null>(null);
+  const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
@@ -50,7 +55,7 @@ export function ProfilePage() {
   }
 
   /** Run one request at a time, and show its error if it fails. */
-  async function run(action: "uploading" | "saving", task: () => Promise<void>) {
+  async function run(action: Action, task: () => Promise<void>) {
     setBusy(action);
     setError("");
     setSaved(false);
@@ -69,11 +74,20 @@ export function ProfilePage() {
       const result = await uploadResume(file);
       setProfile(result.profile);
       setWarnings(result.warnings);
-      // Keep details that were typed but not saved yet.
+      // Keep details and roles that were changed but not saved yet.
       setDraft((current) => ({
         personal: result.profile.personal,
         details: current?.details ?? result.profile.details,
+        search: current?.search ?? result.profile.search,
       }));
+    });
+  }
+
+  function suggest() {
+    void run("suggesting", async () => {
+      const result = await suggestRoles();
+      setProfile(result);
+      setDraft(result);
     });
   }
 
@@ -140,6 +154,15 @@ export function ProfilePage() {
                   value={draft.details}
                   onChange={(details) => edit({ details })}
                 />
+                <RolesForm
+                  value={draft.search}
+                  experienceMonths={profile.experience_months}
+                  outdated={isOutdated(draft.search, profile)}
+                  unsaved={unsaved}
+                  suggesting={busy === "suggesting"}
+                  onChange={(search) => edit({ search })}
+                  onSuggest={suggest}
+                />
               </fieldset>
               <div className="save-bar">
                 <p role="status">
@@ -159,7 +182,7 @@ export function ProfilePage() {
 }
 
 /** Trim text, and drop the empty lines and blanks left while typing. */
-function clean({ personal, details }: Editable): Editable {
+function clean({ personal, details, search }: Editable): Editable {
   return {
     personal: {
       name: trim(personal.name),
@@ -172,6 +195,7 @@ function clean({ personal, details }: Editable): Editable {
       work_authorization: trim(details.work_authorization),
       preferred_locations: trimAll(details.preferred_locations),
     },
+    search,
   };
 }
 
@@ -181,6 +205,14 @@ function trim(text: string | null): string | null {
 
 function trimAll(lines: string[]): string[] {
   return lines.map((line) => line.trim()).filter(Boolean);
+}
+
+/** Say whether the suggested roles came from an earlier resume. */
+function isOutdated(search: Search, profile: Profile): boolean {
+  return (
+    search.roles.some((role) => role.added_by === "resume") &&
+    search.suggested_from !== profile.resume_updated_at
+  );
 }
 
 function isSame(a: Editable, b: Editable): boolean {

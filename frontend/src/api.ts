@@ -49,14 +49,31 @@ export interface Resume {
   }[];
 }
 
+export interface Role {
+  title: string;
+  similar_titles: string[];
+  evidence: string[];
+  added_by: "resume" | "you";
+}
+
+export interface Search {
+  roles: Role[];
+  removed: string[];
+  suggested_from: string | null;
+}
+
 /** The parts of a profile the user edits. */
 export interface Editable {
   personal: Personal;
   details: Details;
+  search: Search;
 }
 
 export interface Profile extends Editable {
   resume: Resume;
+  resume_updated_at: string | null;
+  /** Worked out from the job dates. Null if a date can't be read. */
+  experience_months: number | null;
   updated_at: string;
 }
 
@@ -72,11 +89,15 @@ export function uploadResume(
   return request("/api/resume", { method: "POST", body });
 }
 
-export function saveProfile({ personal, details }: Editable): Promise<Profile> {
+export function suggestRoles(): Promise<Profile> {
+  return request("/api/roles/suggest", { method: "POST" });
+}
+
+export function saveProfile({ personal, details, search }: Editable): Promise<Profile> {
   return request("/api/profile", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ personal, details }),
+    body: JSON.stringify({ personal, details, search }),
   });
 }
 
