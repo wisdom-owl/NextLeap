@@ -1,4 +1,4 @@
-/** Calls to the backend. The types mirror backend/profile/schema.py. */
+/** Calls to the backend. The types mirror its profile and application data. */
 
 export interface Personal {
   name: string | null;
@@ -94,11 +94,64 @@ export function suggestRoles(): Promise<Profile> {
 }
 
 export function saveProfile({ personal, details, search }: Editable): Promise<Profile> {
-  return request("/api/profile", {
-    method: "PUT",
+  return request("/api/profile", json("PUT", { personal, details, search }));
+}
+
+export type Status = "ready" | "check" | "ask" | "optional" | "form";
+
+export interface Question {
+  id: string;
+  label: string;
+  description: string;
+  required: boolean;
+  kind: "text" | "long_text" | "choice" | "choices" | "search" | "file" | "consent";
+  options: string[];
+  values: string[];
+  status: Status;
+  note: string;
+}
+
+export interface Job {
+  company: string;
+  id: string;
+  company_name: string;
+  title: string;
+  location: string;
+}
+
+export interface PreparedForm {
+  job: Job;
+  url: string;
+  questions: Question[];
+  warning: string;
+}
+
+export interface FillResult {
+  filled: number;
+  problems: { question: string; reason: string }[];
+}
+
+export function readApplication(link: string): Promise<PreparedForm> {
+  return request("/api/applications/read", json("POST", { link }));
+}
+
+/** Save the answers and open the filled form in its own window. */
+export function fillApplication(
+  job: Job,
+  answers: Record<string, string[]>,
+): Promise<FillResult> {
+  return request(
+    "/api/applications/fill",
+    json("POST", { company: job.company, job_id: job.id, answers }),
+  );
+}
+
+function json(method: string, body: unknown): RequestInit {
+  return {
+    method,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ personal, details, search }),
-  });
+    body: JSON.stringify(body),
+  };
 }
 
 /** Send a request, and throw an Error with a message to show if it fails. */

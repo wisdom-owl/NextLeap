@@ -61,6 +61,61 @@ export function NumberField({
   );
 }
 
+/** A choice of any number of options. */
+export function ChecksField({
+  label,
+  hint,
+  value,
+  onChange,
+  options,
+}: FieldProps<string[]> & { options: readonly string[] }) {
+  return (
+    <fieldset className="field wide checks">
+      <legend>{label}</legend>
+      {hint && <small>{hint}</small>}
+      {options.map((option) => (
+        <label key={option}>
+          <input
+            type="checkbox"
+            checked={value.includes(option)}
+            onChange={(event) =>
+              onChange(
+                event.target.checked
+                  ? [...value, option]
+                  : value.filter((chosen) => chosen !== option),
+              )
+            }
+          />
+          {option}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Longer text, written over several lines. */
+export function LongTextField({
+  label,
+  hint,
+  value,
+  onChange,
+}: FieldProps<string | null>) {
+  const id = useId();
+  return (
+    <div className="field wide">
+      <label htmlFor={id}>{label}</label>
+      <textarea
+        id={id}
+        rows={5}
+        aria-describedby={hint && `${id}-hint`}
+        value={value ?? ""}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {hint && <small id={`${id}-hint`}>{hint}</small>}
+    </div>
+  );
+}
+
 /** A list of values, entered one per line. */
 export function LinesField({ label, hint, value, onChange }: FieldProps<string[]>) {
   const id = useId();
@@ -85,6 +140,7 @@ interface SelectFieldProps<T extends string> extends FieldProps<T | null> {
 
 export function SelectField<T extends string>({
   label,
+  hint,
   value,
   onChange,
   options,
@@ -95,6 +151,7 @@ export function SelectField<T extends string>({
       <label htmlFor={id}>{label}</label>
       <select
         id={id}
+        aria-describedby={hint && `${id}-hint`}
         value={value ?? ""}
         onChange={(event) => onChange((event.target.value || null) as T | null)}
       >
@@ -103,6 +160,7 @@ export function SelectField<T extends string>({
           <option key={option}>{option}</option>
         ))}
       </select>
+      {hint && <small id={`${id}-hint`}>{hint}</small>}
     </div>
   );
 }

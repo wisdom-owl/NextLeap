@@ -82,6 +82,7 @@ def parsed():
 def sent(monkeypatch, tmp_path, markdown, parsed):
     """Run in an empty folder with a fake AI, and record the text it is sent."""
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "resume.pdf").write_bytes(b"%PDF")
     monkeypatch.setattr(build, "extract_pdf", lambda path: markdown)
     texts = []
 

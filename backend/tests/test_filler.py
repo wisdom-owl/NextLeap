@@ -1,0 +1,87 @@
+"""Fill the practice form in a real, hidden Edge window."""
+
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+from backend.apply.filler import Task, fill, wait_until_ready
+from backend.apply.greenhouse import _parse_form
+
+PRACTICE = Path(__file__).with_name("practice_form.html")
+ANSWERS = {
+    "first_name": ["Asha"],
+    "country": ["India"],
+    "phone": ["+91 98765 43210"],
+    "candidate-location": ["Pune, India"],
+    "resume": ["Your resume"],
+    "question_2": ["60 days"],
+    "question_5[]": ["A book", "A kettle"],
+}
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="msedge")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page(browser):
+    page = browser.new_page()
+    page.goto(PRACTICE.as_uri())
+    wait_until_ready(page)
+    yield page
+    page.close()
+
+
+@pytest.fixture
+def task(tmp_path):
+    resume = tmp_path / "resume.pdf"
+    resume.write_bytes(b"%PDF")
+    return Task(
+        form=_parse_form("practice", "1", PRACTICE.read_text(encoding="utf-8")),
+        url="",
+        answers=ANSWERS,
+        resume=resume,
+        resume_name="Asha_Rao_Resume.pdf",
+    )
+
+
+def test_fills_every_kind_of_field_without_submitting(page, task):
+    result = fill(page, task)
+    assert result.problems == []
+    assert result.filled == len(ANSWERS)
+    assert page.locator("#first_name").input_value() == "Asha"
+    assert page.locator("#phone").input_value() == "98765 43210"
+    chosen = page.locator(".select__single-value").all_inner_texts()
+    assert chosen == ["+91", "Pune, Maharashtra, India", "60 days"]
+    ticked = page.locator("input:checked").evaluate_all("x => x.map(e => e.id)")
+    assert ticked == ["question_5[]_1", "question_5[]_3"]
+    assert page.get_by_text("Asha_Rao_Resume.pdf").count() == 1
+    assert page.locator("#sent").inner_text() == ""
+
+
+def test_reports_what_it_could_not_fill(page, task, monkeypatch):
+    monkeypatch.setattr("backend.apply.filler._WAIT_MS", 600)
+    page.locator("#first_name").evaluate("e => e.maxLength = 2")
+    page.locator("#first_name").evaluate("e => e.oninput = () => { e.value = 'As' }")
+    page.locator("#question_1").evaluate("e => e.remove()")
+    task.resume.unlink()
+    task.answers = {
+        "first_name": ["Asha"],
+        "last_name": ["Rao"],
+        "candidate-location": ["Atlantis"],
+        "resume": ["Your resume"],
+        "question_1": ["https://example.com"],
+    }
+    result = fill(page, task)
+    assert result.filled == 1
+    assert [(p.question, p.reason) for p in result.problems] == [
+        ("First Name", "The form changed it to: As"),
+        ("Candidate Location", "This option isn't in the list: Atlantis"),
+        ("Resume/CV", "Upload your resume on the Profile page."),
+        ("LinkedIn Profile", "It didn't respond."),
+    ]

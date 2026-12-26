@@ -1,9 +1,10 @@
 # NextLeap
 
 A job application agent, built step by step. So far it can turn a resume PDF into a
-structured profile and suggest which roles to search for.
+structured profile, suggest which roles to search for, and fill in job application forms for
+you to review and submit.
 
-## Setup (Windows PowerShell, Python 3.13, Node 22.12 or newer)
+## Setup (Windows PowerShell, Python 3.13, Node 22.12 or newer, Microsoft Edge)
 
 ```powershell
 python -m venv .venv
@@ -36,11 +37,30 @@ new resume replaces the contact and resume sections, and keeps your details and 
 you add stay, and roles you remove are not suggested again. The suggestions are a starting point,
 so check them before searching.
 
+### Apply for a job
+
+1. Open **Apply**, paste a job link and choose **Read form**. Links from greenhouse.io work, and
+   links on a company's own site that contain `gh_jid=`.
+2. Answer what is under **Needs you**, and look over **Please check**.
+3. Choose **Fill form**. A new Edge window opens with the form filled in and your resume attached.
+4. Review it, accept the agreements, solve the CAPTCHA if there is one, and press Submit.
+
+NextLeap never presses Submit. Your resume file goes to the company's form as soon as it is
+attached, which is how these forms work; the rest is sent when you submit.
+
+Your answers are kept in `data/answers.json` for the next form. Answers about one company are used
+only for that company, and answers about work permission or location only for jobs in the same
+country. To forget an answer, empty it and fill the form again.
+
+If you uploaded your resume before this feature existed, upload it once more so that the file
+itself is kept (`data/resume.pdf`).
+
 The app can only be opened on this computer.
 
 **Privacy:** the resume text is sent to Groq to be sorted into fields and to suggest roles. Your
 name, email, phone number and links are replaced with placeholders first. Your city, employers, projects and
-education are sent.
+education are sent. When you apply, the form's questions and the wording of questions you answered
+before are sent too, but not your saved answers, pay or other details.
 
 Scanned and password-protected PDFs are not supported.
 
@@ -66,6 +86,7 @@ npm --prefix frontend run dev
 ```
 backend/            Python
   api/              web API, also serves the built UI
+  apply/            reads application forms, answers and fills them
   llm/              talks to the AI model
   profile/          resume to profile data
   tests/

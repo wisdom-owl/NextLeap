@@ -24,8 +24,8 @@ def months_worked(jobs: list[Experience], today: date) -> int | None:
     now = _month_number(today.year, today.month)
     periods = []
     for job in jobs:
-        start = _parse_month(job.start, now)
-        end = _parse_month(job.end, now)
+        start = parse_month(job.start, now)
+        end = parse_month(job.end, now)
         if start is None or end is None or start > end:
             return None
         periods.append((start, min(end, now)))
@@ -38,7 +38,7 @@ def months_worked(jobs: list[Experience], today: date) -> int | None:
     return total
 
 
-def _parse_month(text: str | None, now: int) -> int | None:
+def parse_month(text: str | None, now: int) -> int | None:
     """Return a date as a count of months, or None if it can't be read."""
     text = (text or "").strip().lower()
     if text in _ONGOING:

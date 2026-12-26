@@ -1,0 +1,86 @@
+from pathlib import Path
+
+import httpx
+import pytest
+
+from backend.apply import greenhouse
+from backend.apply.greenhouse import ApplyError, find_job, find_school, read_form
+
+PRACTICE = Path(__file__).with_name("practice_form.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def web(monkeypatch):
+    """Fake responses by address, so no test reaches the internet."""
+    replies = {}
+
+    def get(url, params, timeout):
+        reply = replies[url]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(greenhouse.httpx, "get", get)
+    return replies
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://job-boards.greenhouse.io/acme/jobs/42",
+        " https://boards.greenhouse.io/acme/jobs/42?gh_src=abc ",
+        "https://job-boards.greenhouse.io/embed/job_app?for=acme&token=42",
+    ],
+)
+def test_finds_job_in_greenhouse_links(web, link):
+    assert find_job(link) == ("acme", "42")
+
+
+def test_finds_company_behind_a_link_on_its_own_site(web):
+    target = "https://job-boards.greenhouse.io/embed/job_app?for=acme&token=42"
+    web[greenhouse._FIND_URL] = httpx.Response(301, headers={"location": target})
+    assert find_job("https://acme.example/careers/?gh_jid=42") == ("acme", "42")
+
+
+@pytest.mark.parametrize("link", ["", "hello", "https://jobs.example/1", "x?gh_jid=a"])
+def test_rejects_other_links(web, link):
+    with pytest.raises(ApplyError, match="isn't a Greenhouse job link"):
+        find_job(link)
+
+
+def test_explains_closed_jobs(web):
+    web[greenhouse._FIND_URL] = httpx.Response(404)
+    web[greenhouse.FORM_URL] = httpx.Response(302)
+    with pytest.raises(ApplyError, match="isn't open"):
+        find_job("https://acme.example/?gh_jid=42")
+    with pytest.raises(ApplyError, match="isn't open"):
+        read_form("acme", "42")
+
+
+def test_explains_no_connection_and_unknown_pages(web):
+    web[greenhouse.FORM_URL] = httpx.ConnectError("no")
+    with pytest.raises(ApplyError, match="Could not reach Greenhouse"):
+        read_form("acme", "42")
+    web[greenhouse.FORM_URL] = httpx.Response(200, text="<html>New design</html>")
+    with pytest.raises(ApplyError, match="can't read this form"):
+        read_form("acme", "42")
+
+
+def test_reads_questions(web):
+    web[greenhouse.FORM_URL] = httpx.Response(200, text=PRACTICE)
+    form = read_form("practice", "1")
+    questions = {question.id: question for question in form.questions}
+    assert form.job.company_name == "Practice Co"
+    # The page asks for these, though the job's own list doesn't mention them so.
+    assert list(questions)[3:6] == ["country", "phone", "candidate-location"]
+    assert questions["question_2"].options == ["30 days", "60 days"]
+    assert questions["question_3"].description == "Per year, in lakhs"
+    assert not questions["question_1"].required
+
+
+def test_finds_school_as_the_company_lists_it(web):
+    url = f"{greenhouse._API_URL}/acme/education/schools"
+    names = [{"text": "Christian Brothers University"}, {"text": "0 - Other"}]
+    web[url] = httpx.Response(200, json={"items": names})
+    assert find_school("acme", "Other") == "0 - Other"
+    assert find_school("acme", "Brothers") is None

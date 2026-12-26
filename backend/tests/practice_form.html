@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- A made-up form with the same data and controls as a Greenhouse form. -->
+<meta charset="utf-8" />
+<title>Practice form</title>
+<form id="application-form"></form>
+<p id="sent"></p>
+<script>window.__remixContext = {"state": {"loaderData": {"root": null, "routes/embed.job_app": {"jobPost": {
+  "title": "Backend Engineer", "company_name": "Practice Co Careers", "job_post_location": "Pune, India",
+  "employment": "hidden", "education_config": {"school_name": "hidden"},
+  "questions": [
+    {"required": true, "label": "First Name", "fields": [{"name": "first_name", "type": "input_text"}]},
+    {"required": true, "label": "Last Name", "fields": [{"name": "last_name", "type": "input_text"}]},
+    {"required": true, "label": "Email", "fields": [{"name": "email", "type": "input_text"}]},
+    {"required": true, "label": "Phone", "fields": [{"name": "phone", "type": "input_text"}]},
+    {"required": true, "label": "Candidate Location", "fields": [{"name": "candidate_location", "type": "input_text"}]},
+    {"required": true, "label": "Resume/CV", "fields": [{"name": "resume", "type": "input_file"}, {"name": "resume_text", "type": "textarea"}]},
+    {"required": false, "label": "LinkedIn Profile", "fields": [{"name": "question_1", "type": "input_text"}]},
+    {"required": true, "label": "What is your notice period?", "fields": [{"name": "question_2", "type": "multi_value_single_select", "values": [{"label": "30 days", "value": 1}, {"label": "60 days", "value": 2}]}]},
+    {"required": true, "label": "Current fixed pay", "description": "<p>Per year, in <b>lakhs</b></p>", "fields": [{"name": "question_3", "type": "input_text"}]},
+    {"required": true, "label": "Current variable pay", "fields": [{"name": "question_4", "type": "input_text"}]},
+    {"required": true, "label": "Which of these would you bring to a desert island?", "fields": [{"name": "question_5[]", "type": "multi_value_multi_select", "values": [{"label": "A book", "value": 1}, {"label": "A map", "value": 2}, {"label": "A kettle", "value": 3}]}]},
+    {"required": true, "label": "Have you ever worked at Practice Co?", "fields": [{"name": "question_6", "type": "multi_value_single_select", "values": [{"label": "Yes", "value": 1}, {"label": "No", "value": 0}]}]},
+    {"required": true, "label": "Privacy Policy", "fields": [{"name": "question_7[]", "type": "multi_value_multi_select", "values": [{"label": "I Agree", "value": 1}]}]}
+  ]}}}}};</script>
+<script>
+  const form = document.getElementById("application-form");
+  form.__reactProps$practice = {};
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    document.getElementById("sent").textContent = "Submitted";
+  };
+  const add = (html) => form.insertAdjacentHTML("beforeend", html);
+
+  /** A searchable list like the ones Greenhouse uses, which loads after a moment. */
+  function addList(id, label, options, show = (text) => text) {
+    add(`<div><label for="${id}">${label}</label><div class="select__control">
+      <span></span><input id="${id}" role="combobox"></div><div class="menu"></div></div>`);
+    const input = document.getElementById(id);
+    const menu = input.parentElement.nextElementSibling;
+    const open = () => setTimeout(() => {
+      const found = options.filter((o) => o.toLowerCase().includes(input.value.toLowerCase()));
+      menu.replaceChildren(...found.map((option) => {
+        const item = document.createElement("div");
+        item.className = "select__option";
+        item.textContent = option;
+        item.onclick = () => {
+          input.previousElementSibling.className = "select__single-value";
+          input.previousElementSibling.textContent = show(option);
+          input.value = "";
+          menu.replaceChildren();
+        };
+        return item;
+      }));
+    }, 150);
+    input.onclick = input.oninput = open;
+    input.onkeydown = (event) => event.key === "Escape" && menu.replaceChildren();
+  }
+
+  const post = window.__remixContext.state.loaderData["routes/embed.job_app"].jobPost;
+  for (const { label, fields: [field] } of post.questions) {
+    const id = field.name;
+    if (id === "phone") {
+      addList("country", "Country", ["India +91", "British Indian Ocean Territory +246"],
+        (text) => text.match(/\+\d+/)[0]);
+    }
+    if (id === "candidate_location") {
+      addList("candidate-location", label, ["Pune, Texas, United States", "Pune, Maharashtra, India"]);
+    } else if (id === "resume") {
+      add(`<div role="group" aria-labelledby="upload-label-resume"><div id="upload-label-resume">
+        ${label}</div><p></p><input id="resume" type="file"></div>`);
+      const input = document.getElementById("resume");
+      input.onchange = () => { input.previousElementSibling.textContent = input.files[0].name; };
+    } else if (field.type === "multi_value_single_select") {
+      addList(id, label, field.values.map((v) => v.label));
+    } else if (field.type === "multi_value_multi_select") {
+      add(`<fieldset id="${id}"><legend>${label}</legend>${field.values.map((v) =>
+        `<input type="checkbox" id="${id}_${v.value}"><label for="${id}_${v.value}">${v.label}</label>`).join("")}</fieldset>`);
+    } else {
+      add(`<div><label for="${id}">${label}</label><input id="${id}"></div>`);
+    }
+  }
+  add("<button>Submit application</button>");
+</script>

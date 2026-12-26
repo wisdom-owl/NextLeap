@@ -106,7 +106,6 @@ export function ProfilePage() {
     <>
       <header>
         <div className="page">
-          <p className="brand">NextLeap</p>
           <h1>{profile?.personal.name ?? "Your profile"}</h1>
           <p>
             {profile

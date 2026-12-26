@@ -12,9 +12,22 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, computed_field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.apply.answers import Answer, check_answers, prepare, remember
+from backend.apply.filler import Result, Task, open_filled_form
+from backend.apply.greenhouse import (
+    ApplyError,
+    Form,
+    Job,
+    Question,
+    find_job,
+    form_url,
+    read_form,
+)
+from backend.apply.saved import ANSWERS_PATH, load_answers, save_answers
 from backend.llm.client import LLMError
 from backend.profile.build import (
     PROFILE_PATH,
+    RESUME_PATH,
     ProfileError,
     load_markdown,
     load_profile,
@@ -54,6 +67,28 @@ class ProfileUpdate(BaseModel):
     search: Search
 
 
+class JobLink(BaseModel):
+    link: str
+
+
+class FormQuestion(Question, Answer):
+    """A question on a form with the answer NextLeap suggests."""
+
+
+class PreparedForm(BaseModel):
+    job: Job
+    url: str
+    questions: list[FormQuestion]
+    warning: str
+
+
+class FormAnswers(BaseModel):
+    company: str
+    job_id: str
+    # By question id.
+    answers: dict[str, list[str]]
+
+
 @app.middleware("http")
 async def reject_other_websites(request: Request, call_next):
     """Stop other sites open in the browser from changing the profile."""
@@ -73,6 +108,7 @@ def _add_error_handler(error: type[Exception], status: int) -> None:
         return JSONResponse({"detail": str(exc)}, status)
 
 
+_add_error_handler(ApplyError, 422)
 _add_error_handler(ExtractionError, 422)
 _add_error_handler(LLMError, 502)
 _add_error_handler(ProfileError, 500)
@@ -112,6 +148,53 @@ def suggest_profile_roles() -> ProfileView:
     suggested = suggest_roles(load_markdown())
     profile.search = merge_roles(profile.search, suggested, profile.resume_updated_at)
     return _save(profile)
+
+
+@app.post("/api/applications/read")
+def read_application(request: JobLink) -> PreparedForm:
+    """Read a job's form and suggest an answer to each question."""
+    profile = _saved_profile()
+    form = read_form(*find_job(request.link))
+    answers, warning = prepare(
+        form,
+        profile,
+        load_markdown(),
+        load_answers(ANSWERS_PATH),
+        RESUME_PATH.exists(),
+    )
+    return PreparedForm(
+        job=form.job,
+        url=form_url(form.job.company, form.job.id),
+        questions=[
+            FormQuestion(**question.model_dump(), **answers[question.id].model_dump())
+            for question in form.questions
+        ],
+        warning=warning,
+    )
+
+
+@app.post("/api/applications/fill")
+def fill_application(request: FormAnswers) -> Result:
+    """Save the answers, then open the filled form for the user to submit."""
+    profile = _saved_profile()
+    form = read_form(request.company, request.job_id)
+    check_answers(form, request.answers)
+    _remember(form, profile, request.answers)
+    name = "_".join((profile.personal.name or "").split())
+    return open_filled_form(
+        Task(
+            form=form,
+            url=form_url(form.job.company, form.job.id),
+            answers=request.answers | {"resume": ["Your resume"]},
+            resume=RESUME_PATH,
+            resume_name=f"{name}_Resume.pdf" if name else "Resume.pdf",
+        )
+    )
+
+
+def _remember(form: Form, profile: Profile, answers: dict[str, list[str]]) -> None:
+    saved = load_answers(ANSWERS_PATH)
+    save_answers(remember(form, profile, answers, saved), ANSWERS_PATH)
 
 
 def _saved_profile() -> Profile:

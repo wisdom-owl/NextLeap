@@ -10,6 +10,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from backend.files import write_text
 from backend.llm.client import LLMError
 from backend.profile.contact import PLACEHOLDER, HiddenContact, hide_contact
 from backend.profile.extract import DEFAULT_OUTPUT as MARKDOWN_PATH
@@ -23,6 +24,8 @@ from backend.profile.parser import (
 from backend.profile.schema import Details, Personal, Profile, Resume, Search
 
 PROFILE_PATH = Path("data/profile.json")
+# Application forms ask for the file itself.
+RESUME_PATH = Path("data/resume.pdf")
 
 
 class ProfileError(Exception):
@@ -33,9 +36,11 @@ def update_from_pdf(pdf: Path) -> tuple[Profile, list[str]]:
     """Build and save the profile for a resume, keeping what the user entered."""
     saved = load_profile(PROFILE_PATH)
     markdown = extract_pdf(pdf)
+    content = pdf.read_bytes()
     profile, warnings = build_profile(markdown, saved)
     save_profile(profile, PROFILE_PATH)
     MARKDOWN_PATH.write_text(markdown, encoding="utf-8")
+    RESUME_PATH.write_bytes(content)
     return profile, warnings
 
 
@@ -89,11 +94,7 @@ def load_markdown() -> str:
 
 
 def save_profile(profile: Profile, path: Path) -> None:
-    """Write the profile, replacing the old file only once the new one is complete."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(profile.model_dump_json(indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    write_text(path, profile.model_dump_json(indent=2) + "\n")
 
 
 def _personal(contact: HiddenContact, parsed: Resume) -> Personal:

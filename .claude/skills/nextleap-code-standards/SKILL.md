@@ -46,7 +46,7 @@ Ruff settles formatting, imports and naming, so don't debate them. Beyond that:
 ## Frontend
 
 - `frontend/src/api.ts` is the only file that calls the backend. Its types mirror
-  `backend/profile/schema.py`, so change both together.
+  `backend/profile/schema.py` and the application models in `backend/`, so change both together.
 - Pages hold state and requests; components in `components/` take values and report changes. Reuse
   the inputs in `components/fields.tsx`, which already handle labels and hints.
 - Keep what the user typed when a request fails, and show the backend's message as it is.
@@ -61,6 +61,15 @@ Ruff settles formatting, imports and naming, so don't debate them. Beyond that:
 - Catch only the specific exceptions you expect, and keep the cause with `raise ... from exc`.
 - Never hide a failure or fill a gap with a guess. A wrong answer on a job application is worse
   than a question to the user.
+
+## Application forms
+
+- Never add code that presses Submit without the user's explicit decision to allow it.
+- Pay, work permission, personal and legal questions are answered only by the user. Extend
+  `_ONLY_THE_USER` in `backend/apply/answers.py` when a new wording slips through, with a test.
+- An answer the AI had any part in is shown under "Please check", never as ready.
+- Don't disguise the browser or work around a CAPTCHA.
+- When trying real forms, use a made-up person and block every request that isn't a GET.
 
 ## Tests
 
