@@ -120,11 +120,7 @@ def load_search() -> Search:
 def list_found(
     search: Search, applications: Applications, profile: Profile
 ) -> list[ListedJob]:
-    """Return the jobs still to consider, best first.
-
-    An old posting may be filled already, so each month costs one matching skill.
-    """
-    now = datetime.now(UTC)
+    """Return the jobs still to consider, best first."""
     listed = []
     for job in search.jobs:
         if f"{job.company}/{job.id}" in search.hidden:
@@ -146,10 +142,15 @@ def list_found(
         except RepeatError as exc:
             wait = str(exc)
         listed.append(ListedJob(**job.model_dump(), wait=wait))
-    return sorted(
-        listed,
-        key=lambda job: (now - job.posted) / _MONTH - len(job.skills),
-    )
+    return sorted(listed, key=lambda job: rank(job.posted, job.skills))
+
+
+def rank(posted: datetime, skills: list[str]) -> float:
+    """Return a number to sort jobs by, lowest for the best one.
+
+    An old posting may be filled already, so each month costs one matching skill.
+    """
+    return (datetime.now(UTC) - posted) / _MONTH - len(skills)
 
 
 def hide_job(company: str, job_id: str) -> None:

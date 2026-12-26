@@ -22,6 +22,8 @@ from backend.batch.store import (
     try_failed_again,
 )
 from backend.jobs.collect import CollectError, collect_companies, is_collecting_due
+from backend.jobs.freehire import find_links
+from backend.jobs.links import LinksError
 from backend.jobs.search import JobsError, find_jobs, list_found, load_search
 from backend.nightly.report import (
     Report,
@@ -90,7 +92,7 @@ def run_night(profile: Profile) -> Report:
     for step in _STEPS:
         try:
             step(run, profile)
-        except (JobsError, BatchError, ApplicationsError) as exc:
+        except (JobsError, LinksError, BatchError, ApplicationsError) as exc:
             run.problems.append(str(exc))
         except Exception:
             _log.exception("A step of the nightly run failed")
@@ -153,6 +155,11 @@ def _find_new_jobs(run: Run, profile: Profile) -> None:
     run.added = [Job(**job.model_dump(include=set(Job.model_fields))) for job in best]
 
 
+def _find_new_links(run: Run, profile: Profile) -> None:
+    if problem := find_links(profile):
+        run.problems.append(problem)
+
+
 def _wait_for_forms(run: Run, profile: Profile) -> None:
     """Wait for the batch's own worker."""
     end = time.monotonic() + _PREPARE_MINUTES * 60
@@ -168,6 +175,7 @@ def _wait_for_forms(run: Run, profile: Profile) -> None:
 _STEPS: dict[Callable[[Run, Profile], None], str] = {
     _try_again: "The failed jobs could not be tried again.",
     _find_new_jobs: "The search for new jobs failed.",
+    _find_new_links: "The search for link-only jobs failed.",
     _wait_for_forms: "The forms could not be prepared.",
 }
 

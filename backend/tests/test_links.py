@@ -3,13 +3,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
-from backend.alerts.jobs import (
-    AlertJob,
-    add_alert_jobs,
-    list_alert_jobs,
-    load_alert_jobs,
-)
 from backend.applications.store import Applications, load_applications
+from backend.jobs.links import (
+    LinkJob,
+    add_alert_jobs,
+    change_links,
+    list_links,
+    load_links,
+)
 from backend.jobs.search import FoundJob
 from backend.profile.schema import Details, Personal, Profile, Role, Search
 
@@ -23,9 +24,9 @@ def alert_job(title="Software Engineer", company="Acme", **change):
         "company_name": company,
         "location": "Pune",
         "url": "https://jobs.example/1",
-        "received_at": NOW,
+        "posted": NOW,
     }
-    return AlertJob(**values | change)
+    return LinkJob(**values | change)
 
 
 @pytest.fixture
@@ -42,7 +43,7 @@ def profile(parsed, monkeypatch, tmp_path):
 
 
 def listed(profile, found=()):
-    jobs = list_alert_jobs(load_alert_jobs(), list(found), Applications(), profile)
+    jobs = list_links(load_links(), list(found), Applications(), profile)
     return [job.company_name for job in jobs]
 
 
@@ -64,13 +65,13 @@ def test_repeats_appear_once_and_old_jobs_go(profile):
     earlier = NOW - timedelta(days=2)
     add_alert_jobs(
         [
-            alert_job(company="Acme India Pvt. Ltd.", received_at=earlier),
-            alert_job(company="Old", received_at=NOW - timedelta(days=31)),
+            alert_job(company="Acme India Pvt. Ltd.", posted=earlier),
+            alert_job(company="Old", posted=NOW - timedelta(days=31)),
         ]
     )
     add_alert_jobs([alert_job(company="ACME", source="LinkedIn")])
-    [job] = load_alert_jobs().jobs
-    assert (job.source, job.received_at) == ("LinkedIn", NOW)
+    [job] = load_links().alerts
+    assert (job.source, job.posted) == ("LinkedIn", NOW)
 
 
 def test_prefers_the_form_that_nextleap_can_fill(profile):
@@ -88,7 +89,7 @@ def test_prefers_the_form_that_nextleap_can_fill(profile):
         location="Pune",
         posted=NOW,
     )
-    jobs = list_alert_jobs(load_alert_jobs(), [found], Applications(), profile)
+    jobs = list_links(load_links(), [found], Applications(), profile)
     assert [job.title for job in jobs] == ["Software Engineer, Data"]
 
 
@@ -134,3 +135,15 @@ def test_hide_and_apply_in_the_app(client):
     missing = client.put("/api/jobs/links/nothing/applied")
     assert missing.status_code == 422
     assert "Reload the page" in missing.json()["detail"]
+
+
+def test_best_come_first_and_the_search_wins_over_an_alert(profile):
+    add_alert_jobs([alert_job(company="Acme"), alert_job(company="Birch")])
+    with change_links() as saved:
+        saved.searched = [
+            alert_job(company="Acme", source="Foundit", skills=["Python"]),
+            alert_job(company="Cedar", skills=["Python", "SQL"]),
+        ]
+    jobs = list_links(load_links(), [], Applications(), profile)
+    assert [job.company_name for job in jobs] == ["Cedar", "Acme", "Birch"]
+    assert jobs[1].source == "Foundit"

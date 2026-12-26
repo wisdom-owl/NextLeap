@@ -113,6 +113,22 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
                 <p>{found.unreachable.join(", ")}</p>
               </details>
             )}
+            {found.links_problem && (
+              <p className="notice warning">{found.links_problem}</p>
+            )}
+            {found.links.length > 0 && (
+              <div>
+                {/* Not a link, as the part after # chooses the page. */}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => document.getElementById("links")?.focus()}
+                >
+                  {found.links.length} more {found.links.length === 1 ? "job" : "jobs"} on
+                  other sites
+                </button>
+              </div>
+            )}
             {free.length > 0 && (
               <div className="role-title">
                 <p>
@@ -155,14 +171,15 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
               </div>
             )}
           </section>
+          {found.jobs.length > suited.length && <LeftOut jobs={found.jobs} />}
+          <AddCompanies onAdd={(companies) => run(() => addCompanies(companies))} />
+          {/* Last, as this list can be long. */}
           {found.links.length > 0 && (
             <Links
               jobs={found.links}
               onChange={(job, action) => void run(() => changeLink(job, action))}
             />
           )}
-          {found.jobs.length > suited.length && <LeftOut jobs={found.jobs} />}
-          <AddCompanies onAdd={(companies) => run(() => addCompanies(companies))} />
         </>
       )}
     </main>
@@ -252,10 +269,10 @@ function Links({
 }) {
   return (
     <section>
-      <h2>Link only: {jobs.length} from your job alerts</h2>
+      <h2 id="links" tabIndex={-1}>Link only: {jobs.length} on other sites</h2>
       <p>
-        NextLeap can't fill in these forms. Open the job, apply there, and choose I
-        applied to keep track of it.
+        Found through freehire.me and job alerts. NextLeap can't fill in these forms. Open
+        the job, apply there, and choose I applied to keep track of it.
       </p>
       <ul className="roles">
         {jobs.map((job) => (
@@ -289,8 +306,13 @@ function Links({
             </div>
             <p className="meta">
               {job.experience ? `Asks for ${job.experience}` : "Experience not stated"} ·
-              From {job.source}, {showDay(job.received_at)}
+              From {job.source}, {showDay(job.posted)}
             </p>
+            {job.skills.length > 0 && (
+              <p className="meta">
+                {job.skills.length} of your skills: {job.skills.join(", ")}
+              </p>
+            )}
             {job.wait && <p className="notice warning">{job.wait}</p>}
           </li>
         ))}

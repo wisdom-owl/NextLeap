@@ -49,10 +49,17 @@ for their applications. A job is shown if:
 - it isn't a senior or intern job (senior ones are included once you have 5 years)
 - it asks for at most 1 year more experience than you have, or doesn't say
 
+Jobs on other sites are listed at the bottom under **Link only**, by the same rules. They come from
+[freehire.me](https://freehire.me), a free service that collects the jobs of the last 7 days from
+sites such as Foundit, LinkedIn and Naukri, and from company pages. NextLeap can't fill in these
+forms: open the job, apply there, and choose **I applied** to keep track of it. Some may have
+closed since. This list covers jobs in India only, and is in `data/link_jobs.json`.
+
 The best come first: those that mention most of your skills, with newer jobs ahead of older ones.
 Each month since a job was posted counts as one matching skill less.
 
-These are fixed rules, without AI, and nothing about you is sent. The jobs that were left out are
+These are fixed rules, without AI. freehire.me gets the job titles and country to search for, and
+nothing else about you is sent. The jobs that were left out are
 listed below with the reason. **Add companies** takes names or job links, one per line, and looks
 in all three systems. Check that each company found is the one you meant. A search takes about
 2 minutes. Your results are in `data/jobs.json`.
@@ -122,7 +129,7 @@ are still prepared, with more questions left for you.
 Open **Report**, tick **Run every night** and choose a time. NextLeap then:
 
 1. tries failed jobs again if the problem may have passed, such as no internet, on 3 nights at most
-2. searches for new jobs
+2. searches for new jobs, including the link-only ones
 3. adds the best ones, one per company, until 10 forms are waiting for you, and prepares them
 4. writes a report and shows a Windows notification
 

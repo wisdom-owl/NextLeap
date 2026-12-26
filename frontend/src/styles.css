@@ -261,6 +261,10 @@ dl {
   justify-content: space-between;
 }
 
+.role-title > button {
+  flex: none;
+}
+
 summary {
   color: var(--accent);
   cursor: pointer;

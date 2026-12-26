@@ -14,15 +14,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, computed_field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from backend.alerts.jobs import (
-    AlertJobsError,
-    ListedAlertJob,
-    hide_alert_job,
-    list_alert_jobs,
-    load_alert_jobs,
-    record_applied,
-    show_hidden_alert_jobs,
-)
 from backend.applications.excel import to_excel
 from backend.applications.repeat import RepeatError
 from backend.applications.store import (
@@ -50,6 +41,16 @@ from backend.batch.store import (
     prepare_again,
     suggest_jobs,
     view_batch,
+)
+from backend.jobs.freehire import find_links
+from backend.jobs.links import (
+    LinksError,
+    ListedLink,
+    hide_link,
+    list_links,
+    load_links,
+    record_applied,
+    show_hidden_links,
 )
 from backend.jobs.search import (
     Company,
@@ -160,8 +161,10 @@ class JobsView(BaseModel):
     unreachable: list[str]
     hidden: int
     jobs: list[ListedJob]
-    # From alert emails. The user applies for these on the job site.
-    links: list[ListedAlertJob]
+    # The user applies for these on the job site.
+    links: list[ListedLink]
+    # Why the last search for links failed, or empty.
+    links_problem: str
     # The ones already in the batch, as "company/id".
     batched: list[str]
     # The best ones for the next batch.
@@ -213,7 +216,7 @@ def _add_error_handler(error: type[Exception], status: int) -> None:
         return JSONResponse({"detail": str(exc)}, status)
 
 
-_add_error_handler(AlertJobsError, 422)
+_add_error_handler(LinksError, 422)
 _add_error_handler(ApplicationsError, 500)
 _add_error_handler(ApplyError, 422)
 _add_error_handler(BatchError, 422)
@@ -382,7 +385,7 @@ def remove_from_batch(company: str, job_id: str) -> BatchView:
 @app.get("/api/jobs")
 def get_jobs() -> JobsView:
     profile = _saved_profile()
-    search, batch, alerts = load_search(), load_batch(), load_alert_jobs()
+    search, batch, links = load_search(), load_batch(), load_links()
     applications = load_applications()
     jobs = list_found(search, applications, profile)
     return JobsView(
@@ -390,9 +393,10 @@ def get_jobs() -> JobsView:
         outdated=bool(search.searched_at and search.searched_at < profile.updated_at),
         companies=len(all_companies(search)),
         unreachable=search.unreachable,
-        hidden=len(search.hidden) + len(alerts.hidden),
+        hidden=len(search.hidden) + len(links.hidden),
         jobs=jobs,
-        links=list_alert_jobs(alerts, search.jobs, applications, profile),
+        links=list_links(links, search.jobs, applications, profile),
+        links_problem=links.problem,
         batched=[f"{item.job.company}/{item.job.id}" for item in batch.items],
         suggested=[
             f"{job.company}/{job.id}" for job in suggest_jobs(jobs, batch, BATCH_SIZE)
@@ -402,14 +406,16 @@ def get_jobs() -> JobsView:
 
 @app.post("/api/jobs/find")
 def search_jobs() -> JobsView:
-    find_jobs(_saved_profile())
+    profile = _saved_profile()
+    find_jobs(profile)
+    find_links(profile)
     return get_jobs()
 
 
 @app.delete("/api/jobs/hidden")
 def show_hidden_jobs() -> JobsView:
     show_hidden()
-    show_hidden_alert_jobs()
+    show_hidden_links()
     return get_jobs()
 
 
@@ -422,7 +428,7 @@ def hide_found_job(company: str, job_id: str) -> JobsView:
 @app.put("/api/jobs/links/{id}/{action}")
 def change_link(id: str, action: Literal["hide", "applied"]) -> JobsView:
     if action == "hide":
-        hide_alert_job(id)
+        hide_link(id)
     else:
         record_applied(id)
     return get_jobs()

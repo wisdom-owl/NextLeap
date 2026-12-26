@@ -39,6 +39,7 @@ def night(client, monkeypatch):
     """Everything a run needs, with the search and the notification faked."""
     notify = MagicMock()
     monkeypatch.setattr(run, "find_jobs", MagicMock())
+    monkeypatch.setattr(run, "find_links", MagicMock(return_value=""))
     monkeypatch.setattr(run, "notify", notify)
     monkeypatch.setattr(run, "_wait_for_internet", lambda: None)
     # It would go on in the background after the test.
@@ -195,6 +196,11 @@ def test_a_failing_search_does_not_stop_the_rest(night, world, monkeypatch):
 
     monkeypatch.setattr(run, "find_jobs", MagicMock(side_effect=KeyError("secret")))
     assert run_night().problems == ["The search for new jobs failed."]
+
+
+def test_a_failing_search_for_links_is_reported(night, monkeypatch):
+    monkeypatch.setattr(run, "find_links", MagicMock(return_value="It is down."))
+    assert run_night().problems == ["It is down."]
 
 
 def test_a_damaged_batch_is_reported(night):

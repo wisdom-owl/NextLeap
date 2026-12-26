@@ -17,7 +17,8 @@ _client = httpx.Client(
 _RETRY_SECONDS = 1.0
 # Seconds between requests. Greenhouse refuses everything for a while after about 500
 # in a minute, and a search with many companies would miss jobs.
-_SPACING = {"boards-api.greenhouse.io": 0.13}
+# freehire.me allows 300 in a minute.
+_SPACING = {"boards-api.greenhouse.io": 0.13, "freehire.me": 0.25}
 _next_turn: dict[str, float] = {}
 _turns = threading.Lock()
 

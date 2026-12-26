@@ -96,6 +96,15 @@ def _check_jobs(page: Page, report: Report) -> None:
     heading.wait_for(timeout=600_000)
     before = int(heading.inner_text().split()[0])
     print(f"     {heading.inner_text()}")
+    links = page.get_by_role("heading", name=re.compile("^Link only"))
+    report.true("link-only jobs found", links.count() == 1, "none")
+    page.get_by_role("button", name="on other sites").click()
+    page.wait_for_timeout(500)
+    in_view = links.evaluate(
+        "h => h.getBoundingClientRect().top >= 0"
+        " && h.getBoundingClientRect().bottom <= innerHeight"
+    )
+    report.true("goes to the link-only jobs", in_view, "not in view")
     report.true("jobs found", before > 0, "none")
     page.get_by_role("button", name=re.compile("^Hide:")).first.click()
     page.get_by_role("button", name="Show hidden jobs (1)").wait_for()
@@ -280,7 +289,7 @@ def _check_report(page: Page, report: Report) -> None:
     _open(page, "Report")
     page.get_by_label("Run every night").check()
     soon = datetime.now() + timedelta(minutes=1)
-    page.get_by_label("Time").fill(f"{soon:%H:%M}")
+    page.get_by_label("Time", exact=True).fill(f"{soon:%H:%M}")
     page.get_by_role("button", name="Save").click()
     page.get_by_text("Next run:").wait_for()
     page.get_by_role("heading", name=re.compile("^Report of")).wait_for(timeout=900_000)

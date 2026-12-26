@@ -227,16 +227,18 @@ export interface FoundJob {
   wait: string;
 }
 
-/** A job from an alert email, which the user applies for on the job site. */
+/** A job that the user applies for on the job site. */
 export interface LinkJob {
   id: string;
-  source: "Naukri" | "LinkedIn";
+  /** The site the job is on, such as "Naukri". */
+  source: string;
   title: string;
   company_name: string;
   location: string;
   experience: string;
   url: string;
-  received_at: string;
+  skills: string[];
+  posted: string;
   wait: string;
 }
 
@@ -248,6 +250,8 @@ export interface Jobs {
   hidden: number;
   jobs: FoundJob[];
   links: LinkJob[];
+  /** Why the last search for links failed, or empty. */
+  links_problem: string;
   /** The ones already in the batch, as "company/id". */
   batched: string[];
   /** The best ones for the next batch. */

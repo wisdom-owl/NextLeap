@@ -30,6 +30,7 @@ const JOBS: Jobs = {
   batched: [],
   suggested: [],
   links: [],
+  links_problem: "",
   jobs: [
     job("1", { experience: "2+ years", skills: ["Python", "SQL"] }),
     job("2", { wait: "You planned to wait until 24 Feb 2027." }),
@@ -73,7 +74,7 @@ test("searches, and explains what was left out", async () => {
   expect(screen.getByText("Couldn't read the jobs of 1 company")).toBeTruthy();
 });
 
-test("shows jobs from alerts, and records the ones applied for", async () => {
+test("shows link-only jobs, and records the ones applied for", async () => {
   const link: LinkJob = {
     id: "abc",
     source: "Naukri",
@@ -82,15 +83,20 @@ test("shows jobs from alerts, and records the ones applied for", async () => {
     location: "Pune",
     experience: "2-4 Yrs",
     url: "https://jobs.example/birch",
-    received_at: "2026-03-02T12:00:00Z",
+    skills: ["Python"],
+    posted: "2026-03-02T12:00:00Z",
     wait: "",
   };
-  const user = open({ ...JOBS, links: [link] });
-  await screen.findByRole("heading", { name: "Link only: 1 from your job alerts" });
+  const user = open({ ...JOBS, links: [link], links_problem: "It is down." });
+  await screen.findByRole("heading", { name: "Link only: 1 on other sites" });
   expect(screen.getByRole("link", { name: "Python Developer" }).getAttribute("href")).toBe(
     link.url,
   );
   expect(screen.getByText("Asks for 2-4 Yrs · From Naukri, 2 Mar 2026")).toBeTruthy();
+  expect(screen.getByText("1 of your skills: Python")).toBeTruthy();
+  expect(screen.getByText("It is down.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "1 more job on other sites" }));
+  expect(document.activeElement?.textContent).toBe("Link only: 1 on other sites");
   reply(JOBS);
   await user.click(
     screen.getByRole("button", { name: "I applied: Python Developer at Birch" }),
