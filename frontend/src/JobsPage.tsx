@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { LinesField } from "./components/fields";
 import { showDay } from "./dates";
+import { openDetails } from "./DetailsPage";
 
 const REASONS = {
   experience: "Ask for more experience",
@@ -286,10 +287,18 @@ function Links({
 }) {
   return (
     <section>
-      <h2 id="links" tabIndex={-1}>Link only: {jobs.length} on other sites</h2>
+      <div className="role-title">
+        <h2 id="links" tabIndex={-1}>
+          Link only: {jobs.length} on other sites
+        </h2>
+        <button type="button" className="secondary" onClick={openDetails}>
+          Copy my details
+        </button>
+      </div>
       <p>
         Found through freehire.me and job alerts. NextLeap can't fill in these forms. Open
-        the job, apply there, and choose I applied to keep track of it.
+        the job, apply there, and choose I applied to keep track of it. Copy my details
+        opens a small window to keep beside the form.
       </p>
       <ul className="roles">
         {jobs.map((job) => (

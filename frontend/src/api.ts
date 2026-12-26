@@ -197,6 +197,23 @@ export const EXCEL_URL = "/api/applications/excel";
 /** The saved profile, as a backup file of the AutoInternship browser extension. */
 export const AUTOINTERNSHIP_URL = "/api/profile/autointernship";
 
+/** A detail of the user, to copy into a form. */
+export interface Detail {
+  label: string;
+  text: string;
+  /** What to look out for before using it, or empty. */
+  note: string;
+}
+
+export interface DetailGroup {
+  title: string;
+  details: Detail[];
+}
+
+export function getDetails(): Promise<DetailGroup[]> {
+  return request("/api/profile/details");
+}
+
 export function getApplications(): Promise<Applications> {
   return request("/api/applications");
 }

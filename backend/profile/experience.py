@@ -1,4 +1,4 @@
-"""Work out how long someone has worked from the dates on their resume."""
+"""Read the jobs on a resume, such as how long someone has worked."""
 
 import calendar
 import re
@@ -62,3 +62,9 @@ def parse_month(text: str | None, now: int) -> int | None:
 
 def _month_number(year: int, month: int) -> int | None:
     return year * 12 + month if 1 <= month <= 12 else None
+
+
+def work_done(job: Experience) -> list[str]:
+    """Return every line about a job, including those of its projects."""
+    of_projects = (line for project in job.projects for line in project.highlights)
+    return [*job.highlights, *of_projects]

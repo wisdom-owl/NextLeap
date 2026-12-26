@@ -25,8 +25,10 @@ from backend.applications.store import (
     set_status,
 )
 from backend.apply.autointernship import to_autointernship
+from backend.apply.copying import DetailGroup, list_details
 from backend.apply.filler import Result
 from backend.apply.forms import ApplyError, SiteName
+from backend.apply.saved import ANSWERS_PATH, load_answers
 from backend.apply.session import PreparedForm, open_form, prepare_form
 from backend.apply.sites import find_job
 from backend.batch.prepare import start_workers
@@ -324,6 +326,12 @@ def download_for_autointernship() -> Response:
         to_autointernship(_saved_profile()),
         headers={"Content-Disposition": 'attachment; filename="autointernship.json"'},
     )
+
+
+@app.get("/api/profile/details")
+def get_details() -> list[DetailGroup]:
+    """Return the user's details, to copy into forms on other sites."""
+    return list_details(_saved_profile(), load_answers(ANSWERS_PATH))
 
 
 @app.get("/api/applications/excel")

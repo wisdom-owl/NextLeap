@@ -131,6 +131,11 @@ are still prepared, with more questions left for you.
 
 ### Forms on other sites
 
+For the forms of link-only jobs, choose **Copy my details** above that list. It opens a small window
+to keep beside the form, with a **Copy** button for each detail: contact, pay, notice period, jobs,
+education, skills and your saved answers. Answers about one company or country are left out. Nothing
+leaves your computer until you paste it.
+
 NextLeap can't fill in the forms of link-only jobs. The free browser extension
 [AutoInternship](https://github.com/pqthangv/AutoInternshipClaude) can for some sites, such as
 Workday, Oracle and SmartRecruiters. It is a separate project, and works in Chrome and Edge. To

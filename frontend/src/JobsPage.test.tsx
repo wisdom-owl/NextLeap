@@ -98,6 +98,10 @@ test("shows link-only jobs, and records the ones applied for", async () => {
   expect(screen.getByText("It is down.")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "1 more job on other sites" }));
   expect(document.activeElement?.textContent).toBe("Link only: 1 on other sites");
+  const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
+  await user.click(screen.getByRole("button", { name: "Copy my details" }));
+  expect(openWindow.mock.lastCall?.[0]).toBe("/#details");
+  openWindow.mockRestore();
   reply(JOBS);
   await user.click(
     screen.getByRole("button", { name: "I applied: Python Developer at Birch" }),

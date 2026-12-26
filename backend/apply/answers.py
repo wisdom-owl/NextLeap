@@ -239,6 +239,12 @@ def remember(
     return updated
 
 
+def may_be_outdated(label: str, item: SavedAnswer, profile: Profile) -> bool:
+    """Say whether a saved answer, such as pay, is older than the profile."""
+    changes = bool(_CHANGES_OVER_TIME.search(label))
+    return changes and item.saved_at < profile.updated_at
+
+
 def check_answers(form: Form, submitted: dict[str, list[str]]) -> None:
     """Raise if an answer isn't one of the options the form offers."""
     questions = {question.id: question for question in form.questions}
@@ -268,9 +274,7 @@ def _known_answer(
     if from_profile and from_profile.values and from_profile.values != item.values:
         answer.status = "check"
         answer.note = f"Your profile says: {', '.join(from_profile.values)}"
-    elif (
-        _CHANGES_OVER_TIME.search(question.label) and item.saved_at < profile.updated_at
-    ):
+    elif may_be_outdated(question.label, item, profile):
         answer.status = "check"
         answer.note = "Saved before you last changed your profile."
     elif question.kind == "long_text":

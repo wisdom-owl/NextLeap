@@ -1,10 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { DetailsPage } from "./DetailsPage";
 import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {window.location.hash === "#details" ? <DetailsPage /> : <App />}
   </StrictMode>,
 );

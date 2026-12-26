@@ -8,6 +8,7 @@ import {
   type RequestError,
   type Status,
 } from "./api";
+import { CopyLine } from "./components/CopyLine";
 import { TextField } from "./components/fields";
 import { Dealbreakers } from "./components/Dealbreakers";
 import { QuestionField } from "./components/QuestionField";
@@ -324,30 +325,6 @@ function Filled({
         </ul>
       </details>
     </section>
-  );
-}
-
-function CopyLine({ label, text }: { label: string; text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <li>
-      <div className="role-title">
-        <div>
-          <strong>{label}</strong>
-          <p>{text}</p>
-        </div>
-        <button
-          type="button"
-          className="secondary"
-          aria-label={`Copy ${label}`}
-          onClick={() => {
-            void navigator.clipboard.writeText(text).then(() => setCopied(true));
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-    </li>
   );
 }
 

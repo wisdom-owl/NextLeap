@@ -56,6 +56,13 @@ def test_update_changes_everything_but_the_resume(client):
     assert client.get("/api/profile").json() == saved
 
 
+def test_details_to_copy(client):
+    assert client.get("/api/profile/details").status_code == 404
+    upload(client)
+    groups = client.get("/api/profile/details").json()
+    assert groups[0]["title"] == "Contact"
+
+
 def test_second_upload_keeps_details(client):
     profile = upload(client).json()["profile"]
     details = profile["details"] | {"gender": "Female", "relocate": False}

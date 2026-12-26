@@ -8,7 +8,7 @@ import re
 from datetime import date
 
 from backend.apply.facts import collect_facts, country_of
-from backend.profile.experience import months_worked
+from backend.profile.experience import months_worked, work_done
 from backend.profile.schema import Education, Experience, Profile
 
 _YES_NO = {True: "yes", False: "no", None: ""}
@@ -71,17 +71,13 @@ def _home(location: str) -> dict[str, str]:
 
 
 def _work(job: Experience) -> dict[str, str]:
-    highlights = [
-        *job.highlights,
-        *(line for project in job.projects for line in project.highlights),
-    ]
     return {
         "title": job.title or "",
         "company": job.company,
         "location": job.location or "",
         "start": job.start or "",
         "end": job.end or "",
-        "highlights": "\n".join(highlights),
+        "highlights": "\n".join(work_done(job)),
     }
 
 

@@ -133,6 +133,20 @@ def _check_hiding_a_company(page: Page, report: Report) -> None:
     report.same("company shown again", heading.inner_text(), before)
 
 
+def _check_copying(page: Page, report: Report) -> None:
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    with page.expect_popup() as opened:
+        page.get_by_role("button", name="Copy my details").click()
+    window = opened.value
+    window.get_by_label("Find a detail").fill("email")
+    button = window.get_by_role("button", name="Copy Email, Contact")
+    button.click()
+    button.get_by_text("Copied").wait_for()
+    copied = window.evaluate("navigator.clipboard.readText()")
+    report.same("detail copied", copied, "asha@example.com")
+    window.close()
+
+
 def _read_form(page: Page, number: int) -> str:
     """Read a practice form. Returns the warning, or nothing if the form opened."""
     _open(page, "Apply")
@@ -357,6 +371,7 @@ def main() -> int:
             _check_profile,
             _check_jobs,
             _check_hiding_a_company,
+            _check_copying,
             _check_applying,
             _check_batch,
             _check_excel,
