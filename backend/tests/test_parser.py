@@ -56,3 +56,9 @@ def test_removes_formatting_the_ai_left_in(monkeypatch, parsed, answer, expected
     parsed.achievements = [answer]
     monkeypatch.setattr(parser, "generate_json", lambda *args: parsed)
     assert parse_resume("").achievements == [expected]
+
+
+def test_ignores_separators_around_a_bullet(parsed, markdown):
+    parsed.projects[0].context = "Pune Open Data Day"
+    text = hide_contact(markdown + "\n- | Pune Open Data Day |\n").text
+    assert find_mismatches(parsed, text) == []

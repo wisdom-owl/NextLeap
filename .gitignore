@@ -224,3 +224,6 @@ __marimo__/
 
 # NextLeap: resumes and generated profile data (private)
 /data/
+
+# Frontend packages
+node_modules/

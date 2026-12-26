@@ -1,5 +1,6 @@
 import pytest
 
+from backend.profile import build
 from backend.profile.schema import Resume
 
 
@@ -75,3 +76,18 @@ def parsed():
             "education": [],
         }
     )
+
+
+@pytest.fixture
+def sent(monkeypatch, tmp_path, markdown, parsed):
+    """Run in an empty folder with a fake AI, and record the text it is sent."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(build, "extract_pdf", lambda path: markdown)
+    texts = []
+
+    def fake_parse(text):
+        texts.append(text)
+        return parsed
+
+    monkeypatch.setattr(build, "parse_resume", fake_parse)
+    return texts

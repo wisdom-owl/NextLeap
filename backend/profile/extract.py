@@ -29,7 +29,8 @@ def _open_pdf(path: Path) -> pymupdf.Document:
     if not path.is_file():
         raise ExtractionError(f"File not found: {path}")
     try:
-        doc = pymupdf.open(path)
+        # Given a path, PyMuPDF keeps a broken file locked on Windows.
+        doc = pymupdf.open(stream=path.read_bytes(), filetype="pdf")
     except pymupdf.FileDataError as exc:
         raise ExtractionError(f"{path.name} is not a readable PDF.") from exc
 

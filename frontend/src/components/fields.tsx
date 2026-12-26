@@ -1,0 +1,123 @@
+import { type InputHTMLAttributes, useId } from "react";
+
+interface FieldProps<T> {
+  label: string;
+  hint?: string;
+  value: T;
+  onChange: (value: T) => void;
+}
+
+interface TextFieldProps extends FieldProps<string | null> {
+  type?: "text" | "email" | "tel";
+  autoComplete?: string;
+}
+
+export function TextField({
+  label,
+  hint,
+  value,
+  onChange,
+  type = "text",
+  autoComplete,
+}: TextFieldProps) {
+  return (
+    <InputField
+      label={label}
+      hint={hint}
+      type={type}
+      autoComplete={autoComplete}
+      value={value ?? ""}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+interface NumberFieldProps extends FieldProps<number | null> {
+  max: number;
+  step?: number | "any";
+}
+
+export function NumberField({
+  label,
+  hint,
+  value,
+  onChange,
+  max,
+  step = 1,
+}: NumberFieldProps) {
+  return (
+    <InputField
+      label={label}
+      hint={hint}
+      type="number"
+      min={0}
+      max={max}
+      step={step}
+      value={value ?? ""}
+      onChange={(event) =>
+        onChange(event.target.value === "" ? null : Number(event.target.value))
+      }
+    />
+  );
+}
+
+/** A list of values, entered one per line. */
+export function LinesField({ label, hint, value, onChange }: FieldProps<string[]>) {
+  const id = useId();
+  return (
+    <div className="field wide">
+      <label htmlFor={id}>{label}</label>
+      <textarea
+        id={id}
+        rows={Math.max(2, value.length)}
+        aria-describedby={hint && `${id}-hint`}
+        value={value.join("\n")}
+        onChange={(event) => onChange(event.target.value.split("\n"))}
+      />
+      {hint && <small id={`${id}-hint`}>{hint}</small>}
+    </div>
+  );
+}
+
+interface SelectFieldProps<T extends string> extends FieldProps<T | null> {
+  options: readonly T[];
+}
+
+export function SelectField<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: SelectFieldProps<T>) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={value ?? ""}
+        onChange={(event) => onChange((event.target.value || null) as T | null)}
+      >
+        <option value="">Not answered</option>
+        {options.map((option) => (
+          <option key={option}>{option}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function InputField({
+  label,
+  hint,
+  ...input
+}: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} aria-describedby={hint && `${id}-hint`} {...input} />
+      {hint && <small id={`${id}-hint`}>{hint}</small>}
+    </div>
+  );
+}

@@ -43,6 +43,17 @@ Ruff settles formatting, imports and naming, so don't debate them. Beyond that:
 - Comment on why, not what. "One URL can be the start of another" helps; "loop over URLs" doesn't.
 - List every package imported directly in `backend/requirements.txt`, with an exact version.
 
+## Frontend
+
+- `frontend/src/api.ts` is the only file that calls the backend. Its types mirror
+  `backend/profile/schema.py`, so change both together.
+- Pages hold state and requests; components in `components/` take values and report changes. Reuse
+  the inputs in `components/fields.tsx`, which already handle labels and hints.
+- Keep what the user typed when a request fails, and show the backend's message as it is.
+- Every control needs a visible label and must work with a keyboard and at phone width.
+- Add a library only when plain React and CSS become the harder option.
+- Nothing secret belongs here: anyone can read what the browser receives.
+
 ## Errors
 
 - Each module raises its own named error (such as `ExtractionError`) with a message the user can
@@ -70,6 +81,8 @@ Personal files belong in `data/` and keys in `backend/.env`; both are git-ignore
 .venv/Scripts/python -m ruff check .
 .venv/Scripts/python -m ruff format --check .
 .venv/Scripts/python -m pytest
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
 
 Also run the feature itself once. Report what actually happened, including failures and anything

@@ -1,8 +1,12 @@
+fastapi==0.168.5
 groq==1.7.0
 httpx==0.29.0
+httpx2==2.18.2
 pydantic==2.14.4
 pymupdf==2.3
 pymupdf4llm==2.3
 pytest==9.2.0
 python-dotenv==1.2.5
+python-multipart==0.0.37
 ruff==0.17.8
+uvicorn==0.58.0

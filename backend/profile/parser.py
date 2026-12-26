@@ -48,9 +48,11 @@ def find_mismatches(resume: Resume, text: str) -> list[str]:
     invented = [
         f"Not in the resume: {value}" for value in values if not _is_in(value, source)
     ]
+    # Resumes often use "|" as a separator, which is not part of the text.
+    bullets = [bullet.strip(" |") for bullet in _BULLET.findall(text)]
     missing = [
-        f"Left out: {bullet.strip()}"
-        for bullet in _BULLET.findall(text)
+        f"Left out: {bullet}"
+        for bullet in bullets
         if len(_normalize(bullet).split()) >= _MIN_BULLET_WORDS
         and not _is_in(bullet, kept)
     ]

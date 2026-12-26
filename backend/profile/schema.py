@@ -1,8 +1,12 @@
 """The structure of data/profile.json."""
 
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+# Yearly pay in lakhs of rupees.
+Lakhs = Annotated[float, Field(ge=0, le=10_000)]
 
 
 class _FromResume(BaseModel):
@@ -67,10 +71,10 @@ class Personal(BaseModel):
 class Details(BaseModel):
     """What a resume doesn't say. Only the user fills these in, never the AI."""
 
-    gender: str | None = None
-    notice_period: str | None = None
-    current_ctc: str | None = None
-    expected_ctc: str | None = None
+    gender: Literal["Female", "Male", "Non-binary", "Prefer not to say"] | None = None
+    notice_period_days: Annotated[int, Field(ge=0, le=365)] | None = None
+    current_ctc_lpa: Lakhs | None = None
+    expected_ctc_lpa: Lakhs | None = None
     work_authorization: str | None = None
     relocate: bool | None = None
     preferred_locations: list[str] = []

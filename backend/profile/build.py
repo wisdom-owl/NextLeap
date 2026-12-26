@@ -29,6 +29,16 @@ class ProfileError(Exception):
     """The saved profile could not be used. The message is safe to show."""
 
 
+def update_from_pdf(pdf: Path) -> tuple[Profile, list[str]]:
+    """Build and save the profile for a resume, keeping the user's saved details."""
+    saved = load_profile(PROFILE_PATH)
+    markdown = extract_pdf(pdf)
+    profile, warnings = build_profile(markdown, saved.details if saved else Details())
+    save_profile(profile, PROFILE_PATH)
+    MARKDOWN_PATH.write_text(markdown, encoding="utf-8")
+    return profile, warnings
+
+
 def build_profile(markdown: str, details: Details) -> tuple[Profile, list[str]]:
     """Return the profile for a resume, and warnings the user should check."""
     contact = hide_contact(markdown)
@@ -91,18 +101,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        saved = load_profile(PROFILE_PATH)
-        markdown = extract_pdf(args.pdf)
-        MARKDOWN_PATH.parent.mkdir(parents=True, exist_ok=True)
-        MARKDOWN_PATH.write_text(markdown, encoding="utf-8")
-        profile, warnings = build_profile(
-            markdown, saved.details if saved else Details()
-        )
+        _, warnings = update_from_pdf(args.pdf)
     except (ExtractionError, LLMError, ProfileError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    save_profile(profile, PROFILE_PATH)
     print(f"Saved {PROFILE_PATH}")
     if warnings:
         print("Please check:")

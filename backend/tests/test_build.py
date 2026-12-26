@@ -1,26 +1,9 @@
 import json
 
-import pytest
-
 from backend.llm.client import LLMError
 from backend.profile import build
 from backend.profile.build import PROFILE_PATH, build_profile, load_profile, main
 from backend.profile.schema import Details
-
-
-@pytest.fixture
-def sent(monkeypatch, tmp_path, markdown, parsed):
-    """Run in an empty folder with a fake AI, and record the text it is sent."""
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(build, "extract_pdf", lambda path: markdown)
-    texts = []
-
-    def fake_parse(text):
-        texts.append(text)
-        return parsed
-
-    monkeypatch.setattr(build, "parse_resume", fake_parse)
-    return texts
 
 
 def test_ai_never_sees_contact_details(sent, markdown):
@@ -48,20 +31,20 @@ def test_command_saves_profile_and_shows_warnings(sent, parsed, capsys):
     assert main(["resume.pdf"]) == 0
     saved = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
     assert saved["resume"]["experience"][0]["company"] == "Acme"
-    assert saved["details"]["expected_ctc"] is None
+    assert saved["details"]["expected_ctc_lpa"] is None
     assert "Not in the resume: Rust" in capsys.readouterr().out
 
 
 def test_second_run_keeps_details(sent, parsed):
     main(["resume.pdf"])
     profile = load_profile(PROFILE_PATH)
-    profile.details.notice_period = "60 days"
+    profile.details.notice_period_days = 60
     build.save_profile(profile, PROFILE_PATH)
 
     parsed.experience[0].company = "Globex"
     main(["resume.pdf"])
     profile = load_profile(PROFILE_PATH)
-    assert profile.details.notice_period == "60 days"
+    assert profile.details.notice_period_days == 60
     assert profile.resume.experience[0].company == "Globex"
 
 
