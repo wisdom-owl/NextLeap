@@ -11,7 +11,7 @@ errors matter more than cleverness.
 
 ## Before writing
 
-Search `nextleap/` for a function that already does the job, and extend it if it nearly fits.
+Search `backend/` for a function that already does the job, and extend it if it nearly fits.
 Two versions of the same logic drift apart and get fixed in only one place.
 
 ## Structure
@@ -21,6 +21,11 @@ Two versions of the same logic drift apart and get fixed in only one place.
   handles arguments, files and printing. That is what lets other modules import the logic.
 - Put each outside service (AI provider, job site, email) behind its own module, so replacing
   one does not touch the rest.
+- Python lives in `backend/`, the UI in `frontend/`. They talk only through the API in
+  `backend/api/`, so either side can change without breaking the other.
+- Group backend code by feature: `backend/profile/` holds everything about the user's profile.
+  The API calls the feature folders; they never import from it. Create a folder when its first
+  real file arrives, not as an empty placeholder.
 - Prefix helpers used only inside a module with `_`. Everything else is something others may
   rely on.
 
@@ -33,10 +38,10 @@ usually fit the real one badly. For the same reason, leave out options and layer
 
 Ruff settles formatting, imports and naming, so don't debate them. Beyond that:
 
-- Add type hints to every function in `nextleap/`, and use `pathlib` for paths.
+- Add type hints to every function in `backend/`, and use `pathlib` for paths.
 - Write a one-line docstring on public functions, and on helpers whose name doesn't say enough.
 - Comment on why, not what. "One URL can be the start of another" helps; "loop over URLs" doesn't.
-- List every package imported directly in `requirements.txt`, with an exact version.
+- List every package imported directly in `backend/requirements.txt`, with an exact version.
 
 ## Errors
 

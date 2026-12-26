@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# NextLeap: resumes and generated profile data (private)
+/data/

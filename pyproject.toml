@@ -1,0 +1,10 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+
+[tool.ruff.lint]
+# Errors, imports, naming, likely bugs, modern syntax, pathlib, simplifications
+select = ["E", "F", "W", "I", "N", "B", "UP", "PTH", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
