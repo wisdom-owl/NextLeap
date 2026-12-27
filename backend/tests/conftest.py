@@ -1,3 +1,4 @@
+import imaplib
 from datetime import UTC, datetime
 
 import httpx
@@ -18,13 +19,17 @@ from backend.profile.schema import Resume
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
-    """Stop any test from reaching a real job site."""
+    """Stop any test from reaching a real job site or the inbox for alerts."""
 
     def refuse(*args, **kwargs):
         raise httpx.ConnectError("Tests are offline.")
 
     monkeypatch.setattr(web._client, "request", refuse)
     monkeypatch.setattr(web, "_RETRY_SECONDS", 0)
+    monkeypatch.setattr(imaplib, "IMAP4_SSL", refuse)
+    # Set, so that the ones in backend/.env aren't used.
+    monkeypatch.setenv("ALERTS_EMAIL", "")
+    monkeypatch.setenv("ALERTS_APP_PASSWORD", "")
 
 
 @pytest.fixture

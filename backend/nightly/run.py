@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from backend.alerts.jobs import find_alert_jobs
 from backend.applications.store import ApplicationsError, load_applications
 from backend.apply.forms import Job
 from backend.batch.store import (
@@ -182,6 +183,11 @@ def _find_new_links(run: Run, profile: Profile) -> None:
         run.problems.append(problem)
 
 
+def _read_alerts(run: Run, profile: Profile) -> None:
+    if problem := find_alert_jobs():
+        run.problems.append(problem)
+
+
 def _wait_for_forms(run: Run, profile: Profile) -> None:
     """Wait for the batch's own worker."""
     end = time.monotonic() + _PREPARE_MINUTES * 60
@@ -198,6 +204,7 @@ _STEPS: dict[Callable[[Run, Profile], None], str] = {
     _try_again: "The failed jobs could not be tried again.",
     _find_new_jobs: "The search for new jobs failed.",
     _find_new_links: "The search for link-only jobs failed.",
+    _read_alerts: "The job alerts could not be read.",
     _wait_for_forms: "The forms could not be prepared.",
 }
 

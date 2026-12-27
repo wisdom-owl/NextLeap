@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, computed_field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.alerts.jobs import find_alert_jobs
 from backend.applications.excel import to_excel
 from backend.applications.repeat import RepeatError
 from backend.applications.replies import ReplyGroup, compare_replies
@@ -201,7 +202,7 @@ class JobsView(BaseModel):
     # The user applies for these on the job site.
     links: list[ListedLink]
     hidden_companies: list[HiddenCompany]
-    # Why the last search for links failed, or empty.
+    # Why the last search for links or look at the alerts failed, or empty.
     links_problem: str
     # The preferred locations, the main one first.
     places: list[str]
@@ -479,7 +480,7 @@ def get_jobs() -> JobsView:
         jobs=jobs,
         links=list_links(links, search, applications, profile),
         hidden_companies=list_hidden_companies(search, profile),
-        links_problem=links.problem,
+        links_problem=" ".join(filter(None, [links.problem, links.alerts_problem])),
         places=profile.details.preferred_locations,
         batched=[f"{item.job.company}/{item.job.id}" for item in batch.items],
         suggested=[
@@ -493,6 +494,7 @@ def search_jobs() -> JobsView:
     profile = _saved_profile()
     find_jobs(profile)
     find_links(profile)
+    find_alert_jobs()
     remove_companies(hidden_keys(load_search(), profile))
     return get_jobs()
 

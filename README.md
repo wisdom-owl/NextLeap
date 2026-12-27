@@ -63,6 +63,11 @@ sites such as Foundit, LinkedIn and Naukri, and from company pages. NextLeap can
 forms: open the job, apply there, and choose **I applied** to keep track of it. Some may have
 closed since. This list covers jobs in India only, and is in `data/link_jobs.json`.
 
+It can also show the jobs that Indeed emails you. Create a second Gmail account only for this,
+forward those emails to it with a filter in your main account, and add it to `backend/.env` as
+`backend/.env.example` shows. **Find jobs** and the nightly run then read the last 7 days, without
+changing any email. Alerts from Naukri, LinkedIn and Cutshort can't be read yet.
+
 Jobs at your current employer, the one your resume marks as "Present", are left out. **Hide
 company** does the same for any other company, and also removes its forms from your batch unless you
 opened them. Both are listed under **Hidden companies**, where you can show them again. A job link

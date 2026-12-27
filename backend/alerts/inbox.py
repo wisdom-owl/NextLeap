@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 
 ALERTS_FOLDER = Path("data/alerts")
 # Other emails are never downloaded, such as Google's own.
-SENDERS = ("naukri.com", "linkedin.com")
+SENDERS = ("naukri.com", "linkedin.com", "indeed.com", "cutshort.io")
 _HOST = "imap.gmail.com"
 _DAYS = 7
 
@@ -30,11 +30,15 @@ class InboxError(Exception):
     """The alerts could not be read. The message is safe to show to the user."""
 
 
-def read_alerts(since: date) -> list[EmailMessage]:
+class NotSetUpError(InboxError):
+    """The user has no inbox for job alerts, which is optional."""
+
+
+def read_alerts(since: date, senders: tuple[str, ...] = SENDERS) -> list[EmailMessage]:
     """Return the job sites' emails that arrived since a day, without changing them."""
     alerts = []
     with _open_inbox() as inbox:
-        for sender in SENDERS:
+        for sender in senders:
             # In English whatever the computer's language, as Python's default is.
             query = f'(FROM "{sender}" SINCE {since:%d-%b-%Y})'
             numbers = _answer(inbox.search(None, query))[0].split()
@@ -54,7 +58,7 @@ def _open_inbox() -> Iterator[imaplib.IMAP4_SSL]:
     # Google shows it in groups of four letters, with spaces that don't count.
     password = os.environ.get("ALERTS_APP_PASSWORD", "").replace(" ", "")
     if not address or not password:
-        raise InboxError(
+        raise NotSetUpError(
             "No inbox for job alerts is set up. Add ALERTS_EMAIL and "
             "ALERTS_APP_PASSWORD to backend/.env, as backend/.env.example shows."
         )

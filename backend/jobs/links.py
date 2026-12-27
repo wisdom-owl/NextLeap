@@ -66,6 +66,8 @@ class Links(BaseModel):
     searched: list[LinkJob] = []
     # Why the last search failed, or empty.
     problem: str = ""
+    # Why the last look at the alert emails failed, or empty.
+    alerts_problem: str = ""
     # The ids of jobs the user doesn't want to see.
     hidden: list[str] = []
 

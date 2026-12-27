@@ -13,6 +13,8 @@ import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
+from email.utils import format_datetime
 from pathlib import Path
 
 import openpyxl
@@ -20,6 +22,7 @@ import uvicorn
 from dotenv import load_dotenv
 from playwright.sync_api import Locator, Page, sync_playwright
 
+from backend.alerts import jobs as alert_jobs
 from backend.api.app import app
 from backend.apply import ashby
 from backend.apply.forms import SiteName
@@ -105,7 +108,21 @@ def _check_profile(page: Page, report: Report) -> None:
     PROFILE_PATH.write_text(profile.model_dump_json(), encoding="utf-8")
 
 
+def _practice_alert() -> EmailMessage:
+    """Return an email as Indeed sends it, with a job that suits the person."""
+    title = load_profile(PROFILE_PATH).search.roles[0].title
+    alert = EmailMessage()
+    alert["Date"] = format_datetime(datetime.now(UTC))
+    alert.set_content(
+        f"Hi Asha,\n\n{title}\nPractice Alert Company\nPune, Maharashtra\n\n"
+        "View job: https://cts.indeed.com/practice\n"
+    )
+    return alert
+
+
 def _check_jobs(page: Page, report: Report) -> None:
+    # Instead of the user's own inbox.
+    alert_jobs.read_alerts = lambda since, senders: [_practice_alert()]
     _open(page, "Jobs")
     page.reload()
     page.get_by_role("button", name="Find jobs").click()
@@ -116,6 +133,11 @@ def _check_jobs(page: Page, report: Report) -> None:
     print(f"     {heading.inner_text()}")
     links = page.get_by_role("heading", name=re.compile("^Link only"))
     report.true("link-only jobs found", links.count() == 1, "none")
+    listed = page.request.get(f"{_APP}/api/jobs").json()["links"]
+    companies = {link["company_name"] for link in listed}
+    report.true(
+        "job of an alert found", "Practice Alert Company" in companies, "missing"
+    )
     page.get_by_role("button", name="on other sites").click()
     page.wait_for_timeout(500)
     in_view = links.evaluate(
