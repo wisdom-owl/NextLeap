@@ -55,7 +55,7 @@ def test_flags_unknown_link(parsed, markdown):
 )
 def test_removes_formatting_the_ai_left_in(monkeypatch, parsed, answer, expected):
     parsed.achievements = [answer]
-    monkeypatch.setattr(parser, "generate_json", lambda *args: parsed)
+    monkeypatch.setattr(parser, "generate_json", lambda *args, **options: parsed)
     assert parse_resume("").achievements == [expected]
 
 

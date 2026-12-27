@@ -134,8 +134,10 @@ continues when you start the app again, but forms only open after **Start review
 Fill in **Details** on the Profile page first, such as notice period, pay and work permission. They
 answer many questions on every form.
 
-Groq's free plan allows about 100 AI requests a day, and each form needs one. After that, forms
-are still prepared, with more questions left for you.
+Groq's free plan allows about 100 AI requests a day for each model, and each form needs one. When
+the limit of the main model is reached, NextLeap goes on with a smaller one, which gives about 100
+more. After that, forms are still prepared, with more questions left for you. Only reading a new
+resume always waits for the main model, because the smaller one makes mistakes there.
 
 ### Forms on other sites
 

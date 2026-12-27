@@ -34,7 +34,8 @@ _DASHES_AND_QUOTES = str.maketrans("–—‑’‘“”", "---''\"\"")
 
 def parse_resume(text: str) -> Resume:
     """Return the resume's content as structured fields."""
-    resume = generate_json(INSTRUCTIONS, text, Resume)
+    # The backup model listed the same job twice, and every application relies on this.
+    resume = generate_json(INSTRUCTIONS, text, Resume, backup=False)
     # The AI sometimes keeps Markdown despite the instructions.
     return Resume.model_validate(map_strings(resume.model_dump(), remove_markdown))
 

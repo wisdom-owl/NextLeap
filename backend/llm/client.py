@@ -7,6 +7,8 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
 
 MODEL = "openai/gpt-oss-120b"
+# Groq counts its free limit for each model apart. This one is smaller and less exact.
+BACKUP_MODEL = "openai/gpt-oss-20b"
 # The limit per minute ends within this many seconds. The one per day takes longer.
 _SHORT_WAIT = 90
 
@@ -24,11 +26,14 @@ class LLMLimitError(LLMError):
         self.wait = wait
 
 
-def generate_json[T: BaseModel](instructions: str, text: str, schema: type[T]) -> T:
+def generate_json[T: BaseModel](
+    instructions: str, text: str, schema: type[T], *, backup: bool = True
+) -> T:
     """Return the model's answer to `instructions` about `text`, shaped as `schema`.
 
     Every field in `schema` must be required and extra fields forbidden, because
-    strict mode rejects anything else.
+    strict mode rejects anything else. The backup model answers when the limit of the
+    main one is reached, unless `backup` is off.
     """
     load_dotenv()
     if not os.environ.get("GROQ_API_KEY"):
@@ -36,17 +41,26 @@ def generate_json[T: BaseModel](instructions: str, text: str, schema: type[T]) -
             "No Groq API key found. Copy backend/.env.example to backend/.env "
             "and add your key from https://console.groq.com/keys"
         )
-    content = _request(instructions, text, schema)
+    try:
+        content = _request(MODEL, instructions, text, schema)
+    except LLMLimitError as main:
+        if not backup:
+            raise
+        try:
+            content = _request(BACKUP_MODEL, instructions, text, schema)
+        except LLMLimitError as exc:
+            waits = [error.wait for error in (main, exc) if error.wait]
+            raise LLMLimitError(min(waits, default=None)) from exc
     try:
         return schema.model_validate_json(content)
     except ValidationError as exc:
         raise LLMError("The AI returned an unusable answer. Try again.") from exc
 
 
-def _request(instructions: str, text: str, schema: type[BaseModel]) -> str:
+def _request(model: str, instructions: str, text: str, schema: type[BaseModel]) -> str:
     try:
         response = groq.Groq().chat.completions.create(
-            model=MODEL,
+            model=model,
             messages=[
                 {"role": "system", "content": instructions},
                 {"role": "user", "content": text},

@@ -21,13 +21,18 @@ def fake_groq(monkeypatch):
     monkeypatch.setattr(client, "load_dotenv", lambda: None)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
 
-    def _reply(content='{"city": "Pune"}', finish_reason="stop", error=None):
+    def _reply(
+        content='{"city": "Pune"}', finish_reason="stop", error=None, backup_error=None
+    ):
+        """Give `backup_error` as False for a backup model that works."""
         calls = []
 
         def create(**kwargs):
             calls.append(kwargs)
-            if error:
-                raise error
+            is_backup = kwargs["model"] == client.BACKUP_MODEL
+            failed = error if backup_error is None or not is_backup else backup_error
+            if failed:
+                raise failed
             message = SimpleNamespace(content=content)
             choice = SimpleNamespace(message=message, finish_reason=finish_reason)
             return SimpleNamespace(choices=[choice])
@@ -102,3 +107,41 @@ def test_answer_cut_short(fake_groq):
     fake_groq(content='{"city": "Pu', finish_reason="length")
     with pytest.raises(LLMError, match="too long"):
         generate_json("", "", Answer)
+
+
+def limit(retry_after):
+    response = httpx.Response(
+        429, request=REQUEST, headers={"retry-after": retry_after}
+    )
+    return groq.RateLimitError("limit", response=response, body=None)
+
+
+def test_backup_model_answers_when_the_limit_is_reached(fake_groq):
+    calls = fake_groq(error=limit("5400"), backup_error=False)
+    assert generate_json("", "", Answer).city == "Pune"
+    assert [c["model"] for c in calls] == [client.MODEL, client.BACKUP_MODEL]
+
+
+def test_backup_model_is_not_used_when_it_is_not_good_enough(fake_groq):
+    calls = fake_groq(error=limit("5400"), backup_error=False)
+    with pytest.raises(LLMLimitError):
+        generate_json("", "", Answer, backup=False)
+    assert len(calls) == 1
+
+
+def test_other_errors_do_not_use_the_backup_model(fake_groq):
+    calls = fake_groq(error=groq.APIConnectionError(request=REQUEST))
+    with pytest.raises(LLMError):
+        generate_json("", "", Answer)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("main", "backup", "wait"),
+    [("5400", "20", 20), ("30", "20", 20), ("30", "5400", 30), ("5400", "5400", None)],
+)
+def test_waits_for_the_model_that_is_free_first(fake_groq, main, backup, wait):
+    fake_groq(error=limit(main), backup_error=limit(backup))
+    with pytest.raises(LLMLimitError) as error:
+        generate_json("", "", Answer)
+    assert error.value.wait == wait
