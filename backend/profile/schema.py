@@ -113,6 +113,6 @@ class Profile(BaseModel):
     details: Details
     search: Search = Search()
     resume_updated_at: datetime | None = None
-    # As the user named the file. Only to show, never used as a path.
+    # As the user named the file. Companies see it too. Never used as a path.
     resume_name: str | None = None
     updated_at: datetime

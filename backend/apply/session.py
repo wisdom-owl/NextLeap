@@ -93,7 +93,6 @@ def open_form(
     check_answers(form, answers)
     saved = load_answers(ANSWERS_PATH)
     save_answers(remember(form, profile, answers, saved), ANSWERS_PATH)
-    name = "_".join((profile.personal.name or "").split())
     return open_filled_form(
         Task(
             form=form,
@@ -101,7 +100,7 @@ def open_form(
             answers=answers
             | {q.id: ["Your resume"] for q in form.questions if is_resume(q)},
             resume=RESUME_PATH,
-            resume_name=f"{name}_Resume.pdf" if name else "Resume.pdf",
+            resume_name=profile.resume_name or "Resume.pdf",
         )
     )
 
