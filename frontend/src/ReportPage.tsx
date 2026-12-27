@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   getNightly,
   getReport,
+  lookForCompanies,
   type Nightly,
   type Report,
   type ReportLine,
@@ -102,7 +103,20 @@ export function ReportPage({ visible }: { visible: boolean }) {
               {GOOD_BATCH} forms for you. It never opens or submits a form by itself.
             </p>
             <p role="status">{describe(nightly)}</p>
-            <p className="meta">{describeCompanies(nightly.company_update)}</p>
+          </section>
+          <section>
+            <div className="role-title">
+              <h2>New companies</h2>
+              <button
+                type="button"
+                className="secondary"
+                disabled={nightly.updating_companies}
+                onClick={() => void run(async () => setNightly(await lookForCompanies()))}
+              >
+                {nightly.updating_companies ? "Looking…" : "Look for new companies now"}
+              </button>
+            </div>
+            <p role="status">{describeCompanies(nightly)}</p>
           </section>
           <SettingsForm
             saved={nightly}
@@ -147,12 +161,26 @@ export function ReportPage({ visible }: { visible: boolean }) {
   );
 }
 
-function describeCompanies(update: Nightly["company_update"]): string {
-  if (!update) return "On Mondays, it also looks for new companies that hire in India.";
+function describeCompanies({
+  company_update: update,
+  updating_companies,
+}: Nightly): string {
+  if (updating_companies) {
+    return (
+      "Looking for companies that hire in India. This takes about 15 minutes. Keep " +
+      "NextLeap running; you can use it meanwhile."
+    );
+  }
+  if (!update) {
+    return (
+      "NextLeap looks for more companies that hire in India on the first nightly run " +
+      "from Monday on, or when you choose the button."
+    );
+  }
   const day = showTime(update.at);
   return update.problem
-    ? `Looking for new companies failed on ${day}: ${update.problem} The next night tries again.`
-    : `Last looked for new companies on ${day}: ${update.added} added. It looks again every Monday.`;
+    ? `Looking for new companies failed on ${day}: ${update.problem} The next nightly run tries again.`
+    : `Last looked for new companies on ${day}: ${update.added} added. Find jobs includes them.`;
 }
 
 function SettingsForm({

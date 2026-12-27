@@ -474,6 +474,7 @@ export interface Nightly {
   reports: { name: string; made_at: string }[];
   /** The last weekly look for new companies. */
   company_update: { at: string; added: number; problem: string } | null;
+  updating_companies: boolean;
 }
 
 export interface ReportLine {
@@ -518,6 +519,11 @@ export function setStartWithWindows(wanted: boolean): Promise<Nightly> {
 
 export function runNightly(): Promise<Nightly> {
   return request("/api/nightly/run", { method: "POST" });
+}
+
+/** Look for new companies in the background, without waiting for Monday. */
+export function lookForCompanies(): Promise<Nightly> {
+  return request("/api/nightly/companies", { method: "POST" });
 }
 
 export function getReport(name: string): Promise<Report> {

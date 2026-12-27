@@ -178,7 +178,8 @@ Open **Report**, tick **Run every night** and choose a time. NextLeap then:
 On Mondays, or the first run after one, it then looks for new companies in the background. It
 downloads the career-ops list, checks about 12,500 public job lists for jobs in India, and adds the
 companies that have some to `data/jobs.json`. The next search includes them. The Report page shows
-how many were added, or what went wrong. If it is interrupted, the next night continues.
+how many were added, or what went wrong. If it is interrupted, the next night continues. **Look for
+new companies now** on that page does it on any day, which takes about 15 minutes.
 
 The report says what was applied, what wasn't and why, and what would help: open questions and
 empty details. Choose **Run now** to do the same at once. A nightly run never opens a form or

@@ -116,12 +116,26 @@ def run_night(profile: Profile) -> Report:
 
 def update_companies(now: datetime) -> None:
     """Add the companies that started hiring in India, if a Monday has passed."""
-    if not _updating.acquire(blocking=False):
-        return
+    today = now.astimezone().date()
+    is_due = is_collecting_due(load_settings().companies_updated_on, today)
+    if is_due and _updating.acquire(blocking=False):
+        _update_and_release(now)
+
+
+def update_companies_now() -> None:
+    """Look for new companies in the background, whatever the day."""
+    # Here and not in the thread, so that the page sees at once that it is going on.
+    if _updating.acquire(blocking=False):
+        now = datetime.now(UTC)
+        threading.Thread(target=_update_and_release, args=(now,), daemon=True).start()
+
+
+def is_updating_companies() -> bool:
+    return _updating.locked()
+
+
+def _update_and_release(now: datetime) -> None:
     try:
-        today = now.astimezone().date()
-        if not is_collecting_due(load_settings().companies_updated_on, today):
-            return
         update = CompanyUpdate(at=now)
         try:
             update.added = collect_companies()
@@ -133,7 +147,7 @@ def update_companies(now: datetime) -> None:
         with change_settings() as settings:
             settings.company_update = update
             if not update.problem:
-                settings.companies_updated_on = today
+                settings.companies_updated_on = now.astimezone().date()
     finally:
         _updating.release()
 

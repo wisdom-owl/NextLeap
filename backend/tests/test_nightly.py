@@ -3,9 +3,10 @@
 import logging
 import os
 import sys
+import threading
 from datetime import UTC, datetime, time, timedelta
 from io import BytesIO
-from time import monotonic
+from time import monotonic, sleep
 from unittest.mock import MagicMock
 
 import httpx
@@ -229,6 +230,30 @@ def test_looks_for_new_companies_once_a_week(client, monkeypatch):
     assert collect.call_count == 3
     update(7)
     assert collect.call_count == 4
+
+
+def test_looks_for_new_companies_when_asked(client, monkeypatch):
+    go_on = threading.Event()
+
+    def collect():
+        assert go_on.wait(5)
+        return 7
+
+    collect = MagicMock(side_effect=collect)
+    monkeypatch.setattr(run, "collect_companies", collect)
+    assert client.get("/api/nightly").json()["updating_companies"] is False
+    assert client.post("/api/nightly/companies").json()["updating_companies"] is True
+    # A second click changes nothing.
+    client.post("/api/nightly/companies")
+    go_on.set()
+    for _ in range(100):
+        view = client.get("/api/nightly").json()
+        if not view["updating_companies"]:
+            break
+        sleep(0.05)
+    assert view["company_update"]["added"] == 7
+    assert view["updating_companies"] is False
+    assert collect.call_count == 1
 
 
 def test_the_report_does_not_wait_for_the_companies(night):

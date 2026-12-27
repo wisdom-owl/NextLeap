@@ -86,7 +86,13 @@ from backend.nightly.report import (
     load_report,
     report_to_excel,
 )
-from backend.nightly.run import is_running, run_now, start_clock
+from backend.nightly.run import (
+    is_running,
+    is_updating_companies,
+    run_now,
+    start_clock,
+    update_companies_now,
+)
 from backend.nightly.settings import (
     CompanyUpdate,
     NightlyError,
@@ -225,6 +231,7 @@ class NightlyView(BaseModel):
     starts_with_windows: bool
     reports: list[ReportName]
     company_update: CompanyUpdate | None
+    updating_companies: bool
 
 
 class StartWithWindows(BaseModel):
@@ -545,6 +552,7 @@ def get_nightly() -> NightlyView:
         starts_with_windows=starts_with_windows(),
         reports=list_reports(),
         company_update=settings.company_update,
+        updating_companies=is_updating_companies(),
     )
 
 
@@ -564,6 +572,12 @@ def update_start(change: StartWithWindows) -> NightlyView:
 def run_nightly() -> NightlyView:
     _saved_profile()
     run_now()
+    return get_nightly()
+
+
+@app.post("/api/nightly/companies")
+def look_for_companies() -> NightlyView:
+    update_companies_now()
     return get_nightly()
 
 

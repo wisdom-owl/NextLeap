@@ -14,6 +14,7 @@ const NIGHTLY: Nightly = {
     { name: "2026-01-05-210000", made_at: "2026-01-05T21:00:00Z" },
   ],
   company_update: null,
+  updating_companies: false,
 };
 
 function line(company: string, why = ""): ReportLine {
@@ -88,7 +89,7 @@ test("says what came of the weekly look for companies", async () => {
     company_update: { at: "2026-01-05T21:00:00Z", added: 12, problem: "" },
   };
   const { unmount } = render(<ReportPage visible />);
-  expect(await screen.findByText(/12 added\. It looks again every Monday/)).toBeTruthy();
+  expect(await screen.findByText(/12 added\. Find jobs includes them/)).toBeTruthy();
   unmount();
   nightly = {
     ...NIGHTLY,
@@ -96,6 +97,17 @@ test("says what came of the weekly look for companies", async () => {
   };
   render(<ReportPage visible />);
   expect(await screen.findByText(/failed on .*: No list\./)).toBeTruthy();
+});
+
+test("looks for new companies when asked", async () => {
+  render(<ReportPage visible />);
+  const button = await screen.findByRole("button", { name: "Look for new companies now" });
+  nightly = { ...NIGHTLY, updating_companies: true };
+  await userEvent.click(button);
+  expect(sent()).toEqual([["POST /api/nightly/companies", null]]);
+  const busy = await screen.findByRole<HTMLButtonElement>("button", { name: "Looking…" });
+  expect(busy.disabled).toBe(true);
+  expect(screen.getByText(/This takes about 15 minutes/)).toBeTruthy();
 });
 
 test("shows an earlier report", async () => {
