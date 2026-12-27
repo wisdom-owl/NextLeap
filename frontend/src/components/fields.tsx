@@ -178,7 +178,13 @@ function InputField({
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input id={id} aria-describedby={hint && `${id}-hint`} {...input} />
+      <input
+        id={id}
+        aria-describedby={hint && `${id}-hint`}
+        // Scrolling the page would otherwise change a number without being noticed.
+        onWheel={(event) => event.currentTarget.blur()}
+        {...input}
+      />
       {hint && <small id={`${id}-hint`}>{hint}</small>}
     </div>
   );

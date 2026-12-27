@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Profile } from "./api";
@@ -308,4 +308,15 @@ test("offers the saved profile for the browser extension", async () => {
   expect(screen.queryByText(/Save your changes first/)).toBeNull();
   await userEvent.type(field("Notice period"), "60");
   expect(screen.getByText(/Save your changes first/)).toBeTruthy();
+});
+
+test("scrolling can't change a number", async () => {
+  await openPage();
+  const pay = field("Current CTC");
+  await userEvent.type(pay, "17.15");
+  expect(document.activeElement).toBe(pay);
+  // A browser changes a number by scrolling only while its field is active.
+  fireEvent.wheel(pay);
+  expect(document.activeElement).not.toBe(pay);
+  expect(pay.value).toBe("17.15");
 });
