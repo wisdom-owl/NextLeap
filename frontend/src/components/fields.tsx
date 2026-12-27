@@ -137,6 +137,8 @@ export function LinesField({ label, hint, value, onChange }: FieldProps<string[]
 
 interface SelectFieldProps<T extends string> extends FieldProps<T | null> {
   options: readonly T[];
+  /** What choosing nothing is called. */
+  empty?: string;
 }
 
 export function SelectField<T extends string>({
@@ -145,6 +147,7 @@ export function SelectField<T extends string>({
   value,
   onChange,
   options,
+  empty = "Not answered",
 }: SelectFieldProps<T>) {
   const id = useId();
   return (
@@ -156,7 +159,7 @@ export function SelectField<T extends string>({
         value={value ?? ""}
         onChange={(event) => onChange((event.target.value || null) as T | null)}
       >
-        <option value="">Not answered</option>
+        <option value="">{empty}</option>
         {options.map((option) => (
           <option key={option}>{option}</option>
         ))}

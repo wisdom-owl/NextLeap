@@ -17,7 +17,7 @@ import {
   showHiddenJobs,
   SITES,
 } from "./api";
-import { LinesField } from "./components/fields";
+import { LinesField, SelectField } from "./components/fields";
 import { showDay } from "./dates";
 import { openDetails } from "./DetailsPage";
 
@@ -39,6 +39,8 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
   const [error, setError] = useState("");
   // The jobs to prepare, once the user has changed the suggested ones.
   const [picked, setPicked] = useState<string[] | null>(null);
+  const [place, setPlace] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const run = useCallback(async (request: () => Promise<Jobs>) => {
     try {
@@ -62,15 +64,26 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
 
   const suited = found?.jobs.filter((job) => job.left_out === null) ?? [];
   const batched = found?.batched ?? [];
-  const free = suited.filter((job) => !batched.includes(keyOfJob(job)));
-  const chosen = free.filter((job) =>
-    (picked ?? found?.suggested ?? []).includes(keyOfJob(job)),
-  );
+  // A location that was removed on the Profile page can't be chosen anymore.
+  const chosenPlace = found?.places.includes(place ?? "") ? place : null;
+  const isFiltered = chosenPlace !== null || plain(query) !== "";
+  const matches = (job: FoundJob | LinkJob) =>
+    (chosenPlace === null || job.places.includes(chosenPlace)) &&
+    plain(`${job.company_name} ${job.title}`).includes(plain(query));
+  const shown = suited.filter(matches);
+  const leftOut = found?.jobs.filter((job) => job.left_out && matches(job)) ?? [];
+  const links = found?.links.filter(matches) ?? [];
+  const free = shown.filter((job) => !batched.includes(keyOfJob(job)));
+  const ticked = picked ?? found?.suggested ?? [];
+  // Only what the user sees is prepared. Ticks on other jobs stay for later.
+  const chosen = free.filter((job) => ticked.includes(keyOfJob(job)));
 
   async function prepare() {
     try {
       await addToBatch(chosen);
-      setPicked(null);
+      const done = chosen.map(keyOfJob);
+      const rest = picked?.filter((key) => !done.includes(key)) ?? [];
+      setPicked(rest.length > 0 ? rest : null);
       onPrepare();
     } catch (reason) {
       setError((reason as Error).message);
@@ -119,7 +132,36 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
             {found.links_problem && (
               <p className="notice warning">{found.links_problem}</p>
             )}
-            {found.links.length > 0 && (
+            {found.searched_at && (
+              <div className="fields">
+                <SelectField
+                  label="Location"
+                  empty="All your locations"
+                  options={found.places}
+                  value={chosenPlace}
+                  onChange={setPlace}
+                />
+                <div className="field">
+                  <label htmlFor="find-job">Find a company or job title</label>
+                  <input
+                    id="find-job"
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+            {isFiltered && (
+              <p role="status">
+                {`Showing ${shown.length} of ${suited.length} jobs that suit you, `}
+                {`${links.length} on other sites and ${leftOut.length} left out.`}
+                {shown.length + links.length + leftOut.length === 0 &&
+                  " If you looked for a company, it has no open job in your locations, " +
+                    "or NextLeap doesn't know it yet. Look it up under Add companies."}
+              </p>
+            )}
+            {links.length > 0 && (
               <div>
                 {/* Not a link, as the part after # chooses the page. */}
                 <button
@@ -127,8 +169,7 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
                   className="secondary"
                   onClick={() => document.getElementById("links")?.focus()}
                 >
-                  {found.links.length} more {found.links.length === 1 ? "job" : "jobs"} on
-                  other sites
+                  {links.length} more {links.length === 1 ? "job" : "jobs"} on other sites
                 </button>
               </div>
             )}
@@ -143,18 +184,17 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
                 </button>
               </div>
             )}
-            {suited.length > 0 && (
+            {shown.length > 0 && (
               <ul className="roles">
-                {suited.map((job) => (
+                {shown.map((job) => (
                   <Suited
                     key={`${job.company}/${job.id}`}
                     job={job}
                     batched={batched.includes(keyOfJob(job))}
                     picked={chosen.includes(job)}
                     onPick={(add) => {
-                      const keys = chosen.map(keyOfJob);
                       const key = keyOfJob(job);
-                      setPicked(add ? [...keys, key] : keys.filter((k) => k !== key));
+                      setPicked(add ? [...ticked, key] : ticked.filter((k) => k !== key));
                     }}
                     onApply={() => onApply(job.url)}
                     onHide={() => void run(() => hideJob(job))}
@@ -177,7 +217,7 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
               </div>
             )}
           </section>
-          {found.jobs.length > suited.length && <LeftOut jobs={found.jobs} />}
+          {leftOut.length > 0 && <LeftOut jobs={leftOut} />}
           <AddCompanies onAdd={(companies) => run(() => addCompanies(companies))} />
           {found.hidden_companies.length > 0 && (
             <HiddenCompanies
@@ -186,9 +226,9 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
             />
           )}
           {/* Last, as this list can be long. */}
-          {found.links.length > 0 && (
+          {links.length > 0 && (
             <Links
-              jobs={found.links}
+              jobs={links}
               onChange={(job, action) => void run(() => changeLink(job, action))}
               onHideCompany={(name) => void run(() => changeCompany(name, "hide"))}
             />
@@ -197,6 +237,14 @@ export function JobsPage({ visible, onApply, onPrepare }: Props) {
       )}
     </main>
   );
+}
+
+/** Text to compare, without capitals and punctuation. */
+function plain(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }
 
 function keyOfJob({ company, id }: FoundJob): string {

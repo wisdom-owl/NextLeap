@@ -197,6 +197,8 @@ class JobsView(BaseModel):
     hidden_companies: list[HiddenCompany]
     # Why the last search for links failed, or empty.
     links_problem: str
+    # The preferred locations, the main one first.
+    places: list[str]
     # The ones already in the batch, as "company/id".
     batched: list[str]
     # The best ones for the next batch.
@@ -471,6 +473,7 @@ def get_jobs() -> JobsView:
         links=list_links(links, search, applications, profile),
         hidden_companies=list_hidden_companies(search, profile),
         links_problem=links.problem,
+        places=profile.details.preferred_locations,
         batched=[f"{item.job.company}/{item.job.id}" for item in batch.items],
         suggested=[
             f"{job.company}/{job.id}" for job in suggest_jobs(jobs, batch, BATCH_SIZE)

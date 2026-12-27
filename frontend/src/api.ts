@@ -282,6 +282,8 @@ export interface FoundJob {
   skills: string[];
   /** Set if the user applied to this company recently. */
   wait: string;
+  /** The preferred locations that it is in. */
+  places: string[];
 }
 
 /** A job that the user applies for on the job site. */
@@ -297,6 +299,8 @@ export interface LinkJob {
   skills: string[];
   posted: string;
   wait: string;
+  /** The preferred locations that it is in. */
+  places: string[];
 }
 
 export interface HiddenCompany {
@@ -315,6 +319,8 @@ export interface Jobs {
   links: LinkJob[];
   /** Why the last search for links failed, or empty. */
   links_problem: string;
+  /** The preferred locations, the main one first. */
+  places: string[];
   /** Their jobs are left out. */
   hidden_companies: HiddenCompany[];
   /** The ones already in the batch, as "company/id". */

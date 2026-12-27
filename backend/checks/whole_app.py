@@ -118,6 +118,13 @@ def _check_jobs(page: Page, report: Report) -> None:
     )
     report.true("goes to the link-only jobs", in_view, "not in view")
     report.true("jobs found", before > 0, "none")
+    company = page.get_by_role("button", name=re.compile("^Hide company:")).first
+    name = company.get_attribute("aria-label").removeprefix("Hide company: ")
+    page.get_by_label("Find a company").fill(name.split(",")[0])
+    showing = page.get_by_text(re.compile("^Showing "))
+    count = int(showing.inner_text().split()[1])
+    report.true("company found by name", 0 < count < before, showing.inner_text())
+    page.get_by_label("Find a company").fill("")
     page.get_by_role("button", name=re.compile("^Hide:")).first.click()
     page.get_by_role("button", name="Show hidden jobs (1)").wait_for()
     page.reload()

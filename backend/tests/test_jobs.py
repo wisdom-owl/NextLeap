@@ -366,3 +366,19 @@ def test_starting_companies_are_usable(monkeypatch):
     assert len(companies) > 50
     assert {company.site for company in companies} == set(SITES)
     assert len({(c.site, c.id) for c in companies}) == len(companies)
+
+
+def test_main_location_comes_first(boards, profile):
+    boards["acorn"] = [
+        ("Software Engineer, Skilled", "Pune", "Python and C++"),
+        ("Software Engineer, Main", "Bangalore, India", ""),
+        ("Software Engineer, Both", "Pune; Bengaluru", "Python"),
+    ]
+    profile.details.preferred_locations = ["Bengaluru", "Pune"]
+    find_jobs(profile)
+    places = {title: job.places for title, job in listed(profile).items()}
+    assert list(places.items()) == [
+        ("Software Engineer, Both", ["Bengaluru", "Pune"]),
+        ("Software Engineer, Main", ["Bengaluru"]),
+        ("Software Engineer, Skilled", ["Pune"]),
+    ]

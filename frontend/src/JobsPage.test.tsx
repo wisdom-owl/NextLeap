@@ -17,6 +17,7 @@ function job(id: string, change: Partial<FoundJob> = {}): FoundJob {
     experience: "",
     skills: [],
     wait: "",
+    places: [],
     ...change,
   };
 }
@@ -31,6 +32,7 @@ const JOBS: Jobs = {
   suggested: [],
   links: [],
   links_problem: "",
+  places: [],
   hidden_companies: [],
   jobs: [
     job("1", { experience: "2+ years", skills: ["Python", "SQL"] }),
@@ -87,6 +89,7 @@ test("shows link-only jobs, and records the ones applied for", async () => {
     skills: ["Python"],
     posted: "2026-03-02T12:00:00Z",
     wait: "",
+    places: [],
   };
   const user = open({ ...JOBS, links: [link], links_problem: "It is down." });
   await screen.findByRole("heading", { name: "Link only: 1 on other sites" });
@@ -196,4 +199,50 @@ test("hides a company, and shows it again", async () => {
     name: "Acorn",
   });
   await waitFor(() => expect(screen.queryByText(/Hidden companies/)).toBeNull());
+});
+
+const PLACES: Jobs = {
+  ...JOBS,
+  places: ["Bengaluru", "Pune"],
+  suggested: ["acorn/1", "birch/2"],
+  jobs: [
+    job("1", { places: ["Bengaluru"] }),
+    job("2", { company: "birch", company_name: "Birch-Tree Labs", places: ["Pune"] }),
+    job("3", { company: "cedar", company_name: "Cedar", left_out: "level" }),
+  ],
+};
+
+test("shows only the jobs in a location, and prepares only those", async () => {
+  const user = open(PLACES);
+  await screen.findByRole("button", { name: "Prepare 2 forms" });
+  await user.selectOptions(screen.getByLabelText("Location"), "Bengaluru");
+  expect(screen.queryByText("Job 2")).toBeNull();
+  screen.getByText(/^Showing 1 of 2 jobs that suit you/);
+  reply({});
+  await user.click(screen.getByRole("button", { name: "Prepare 1 form" }));
+  expect(fetchMock.mock.lastCall![1]!.body).toBe('[{"company":"acorn","id":"1"}]');
+});
+
+test("finds a company, also among the jobs left out", async () => {
+  const user = open(PLACES);
+  const search = await screen.findByLabelText("Find a company or job title");
+  await user.type(search, "birch tree");
+  screen.getByText("Job 2");
+  expect(screen.queryByText("Job 1")).toBeNull();
+  await user.clear(search);
+  await user.type(search, "cedar");
+  screen.getByText(/Showing 0 of 2 jobs that suit you, 0 on other sites and 1 left out/);
+  screen.getByText("Job 3");
+  await user.type(search, " unknown");
+  screen.getByText(/NextLeap doesn't know it yet/);
+});
+
+test("ticks stay when the filter hides them", async () => {
+  const user = open(PLACES);
+  const search = await screen.findByLabelText("Find a company or job title");
+  await user.type(search, "acorn");
+  await user.click(screen.getByLabelText("Prepare: Job 1 at Acorn"));
+  screen.getByRole("button", { name: "Prepare 0 forms" });
+  await user.clear(search);
+  screen.getByRole("button", { name: "Prepare 1 form" });
 });

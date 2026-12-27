@@ -99,20 +99,30 @@ def wishes_of(profile: Profile, months: int | None) -> Wishes:
 
 def is_in_place(location: str, wishes: Wishes) -> bool:
     """Say whether a job is where the user wants to work."""
-    parts = [part for part in re.split(r"[;|]", location) if part.strip()]
     if not wishes.places:
-        return any(_is_in_country(part, wishes.country) for part in parts)
+        return any(_is_in_country(part, wishes.country) for part in _parts(location))
+    return bool(places_of(location, wishes))
+
+
+def places_of(location: str, wishes: Wishes) -> list[str]:
+    """Return the user's preferred locations that a job is in."""
+    parts = [(part, f" {plain_words(part)} ") for part in _parts(location)]
+    places = []
     for place in wishes.places:
         name = plain_words(place)
         names = next((same for same in _SAME_CITIES if name in same), {name})
-        for part in parts:
-            words = f" {plain_words(part)} "
-            if any(f" {n} " in words for n in names) and (
-                # A remote job is often open to one country only.
-                name != "remote" or _is_in_country(part, wishes.country)
-            ):
-                return True
-    return False
+        if any(
+            any(f" {n} " in words for n in names)
+            # A remote job is often open to one country only.
+            and (name != "remote" or _is_in_country(part, wishes.country))
+            for part, words in parts
+        ):
+            places.append(place)
+    return places
+
+
+def _parts(location: str) -> list[str]:
+    return [part for part in re.split(r"[;|]", location) if part.strip()]
 
 
 def title_mismatch(title: str, wishes: Wishes) -> Reason | None:

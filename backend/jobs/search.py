@@ -20,6 +20,7 @@ from backend.jobs.match import (
     asks_too_much,
     is_in_place,
     matching_skills,
+    places_of,
     title_mismatch,
     wishes_of,
     years_asked,
@@ -86,6 +87,8 @@ class HiddenCompany(BaseModel):
 
 
 class ListedJob(FoundJob):
+    # The preferred locations that it is in.
+    places: list[str] = []
     # Set if the user applied to this company recently.
     wait: str = ""
 
@@ -132,6 +135,7 @@ def list_found(
     search: Search, applications: Applications, profile: Profile
 ) -> list[ListedJob]:
     """Return the jobs still to consider, best first."""
+    wishes = wishes_of(profile, months=None)
     hidden = hidden_keys(search, profile)
     listed = []
     for job in search.jobs:
@@ -156,16 +160,21 @@ def list_found(
             )
         except RepeatError as exc:
             wait = str(exc)
-        listed.append(ListedJob(**job.model_dump(), wait=wait))
-    return sorted(listed, key=lambda job: rank(job.posted, job.skills))
+        places = places_of(job.location, wishes)
+        listed.append(ListedJob(**job.model_dump(), wait=wait, places=places))
+    return sorted(listed, key=lambda j: rank(j.posted, j.skills, j.places, wishes))
 
 
-def rank(posted: datetime, skills: list[str]) -> float:
-    """Return a number to sort jobs by, lowest for the best one.
+def rank(
+    posted: datetime, skills: list[str], places: list[str], wishes: Wishes
+) -> tuple[bool, float]:
+    """Return a key to sort jobs by, lowest for the best one.
 
-    An old posting may be filled already, so each month costs one matching skill.
+    Those in the first preferred location come before all others. An old posting may be
+    filled already, so each month costs one matching skill.
     """
-    return (datetime.now(UTC) - posted) / _MONTH - len(skills)
+    is_elsewhere = bool(wishes.places) and wishes.places[0] not in places
+    return is_elsewhere, (datetime.now(UTC) - posted) / _MONTH - len(skills)
 
 
 def hide_job(company: str, job_id: str) -> None:

@@ -15,6 +15,7 @@ from backend.jobs.match import (
     Wishes,
     asks_too_much,
     is_in_place,
+    places_of,
     title_mismatch,
     wishes_of,
     years_asked,
@@ -74,6 +75,8 @@ class Links(BaseModel):
 
 
 class ListedLink(LinkJob):
+    # The preferred locations that it is in.
+    places: list[str] = []
     # Set if the user applied to this company recently.
     wait: str = ""
 
@@ -141,8 +144,11 @@ def list_links(
             if not exc.can_continue:
                 continue
             wait = str(exc)
-        listed.append(ListedLink(**job.model_dump(exclude={"id"}), wait=wait))
-    return sorted(listed, key=lambda job: rank(job.posted, job.skills))
+        places = places_of(job.location, wishes)
+        listed.append(
+            ListedLink(**job.model_dump(exclude={"id"}), wait=wait, places=places)
+        )
+    return sorted(listed, key=lambda j: rank(j.posted, j.skills, j.places, wishes))
 
 
 def hide_link(id: str) -> None:

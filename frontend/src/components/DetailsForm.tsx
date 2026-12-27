@@ -63,7 +63,7 @@ export function DetailsForm({ value, onChange }: Props) {
         />
         <LinesField
           label="Preferred locations"
-          hint="One per line, for example Bengaluru or Remote"
+          hint="One per line, for example Bengaluru or Remote. Jobs in the first one come first."
           value={value.preferred_locations}
           onChange={(preferred_locations) =>
             onChange({ ...value, preferred_locations })

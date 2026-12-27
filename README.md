@@ -68,8 +68,14 @@ company** does the same for any other company, and also removes its forms from y
 opened them. Both are listed under **Hidden companies**, where you can show them again. A job link
 that you paste under **Apply** always works.
 
-The best come first: those that mention most of your skills, with newer jobs ahead of older ones.
-Each month since a job was posted counts as one matching skill less.
+Jobs in the first of your preferred locations come before all others, also in the forms NextLeap
+picks for you by day and at night. Within that, the best come first: those that mention most of your
+skills, with newer jobs ahead of older ones. Each month since a job was posted counts as one matching
+skill less.
+
+**Location** shows only the jobs in one of your preferred locations. **Find a company or job title**
+searches all lists on the page, also the jobs left out. **Prepare forms** then prepares only ticked
+jobs that you see.
 
 These are fixed rules, without AI. freehire.me gets the job titles and country to search for, and
 nothing else about you is sent. The jobs that were left out are

@@ -159,3 +159,18 @@ def test_best_come_first_and_the_search_wins_over_an_alert(profile):
     jobs = list_links(load_links(), JobSearch(), Applications(), profile)
     assert [job.company_name for job in jobs] == ["Cedar", "Dale", "Birch"]
     assert jobs[1].source == "Foundit"
+
+
+def test_links_in_the_main_location_come_first(profile):
+    profile.details.preferred_locations = ["Bengaluru", "Pune"]
+    add_alert_jobs(
+        [
+            alert_job(company="Birch", location="Pune", skills=["Python", "SQL"]),
+            alert_job(company="Cedar", location="Bangalore"),
+        ]
+    )
+    jobs = list_links(load_links(), JobSearch(), Applications(), profile)
+    assert [(job.company_name, job.places) for job in jobs] == [
+        ("Cedar", ["Bengaluru"]),
+        ("Birch", ["Pune"]),
+    ]
