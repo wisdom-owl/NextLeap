@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from backend.apply.facts import country_of
-from backend.profile.parser import appears_in
+from backend.profile.parser import find_all_in
 from backend.profile.schema import Profile
 from backend.profile.titles import plain_title
 from backend.profile.words import plain_words
@@ -162,7 +162,7 @@ def asks_too_much(years: int, wishes: Wishes) -> bool:
 
 def matching_skills(description: str, wishes: Wishes) -> list[str]:
     # Single letters, such as C or R, appear in too many other words.
-    return [s for s in wishes.skills if len(s) > 1 and appears_in(s, description)]
+    return find_all_in([s for s in wishes.skills if len(s) > 1], description)
 
 
 def _is_in_country(place: str, country: str) -> bool:

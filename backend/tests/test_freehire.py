@@ -161,3 +161,30 @@ def test_other_countries_are_not_searched(profile, freehire):
     profile.resume.location = "Berlin, Germany"
     assert "only for jobs in India" in find_links(profile)
     assert freehire[1] == []
+
+
+def test_a_job_without_a_source_type_is_kept_but_not_preferred(profile, freehire):
+    unknown = row(company="Beta")
+    del unknown["source_type"]
+    both = row(source="workday", source_type="ats")
+    copy = row(source="sitemap")
+    del copy["source_type"]
+    freehire[0].extend([unknown, both, copy])
+    assert find_links(profile) == ""
+    jobs = {job.company_name: job.source for job in load_links().searched}
+    assert jobs == {"Acme": "Workday", "Beta": "Foundit"}
+
+
+def test_one_unreadable_job_does_not_lose_the_others(profile, freehire):
+    broken = row(company="Broken")
+    del broken["title"]
+    freehire[0].extend([broken, row()])
+    assert find_links(profile) == ""
+    assert [job.company_name for job in load_links().searched] == ["Acme"]
+
+
+def test_says_so_when_no_job_can_be_read(profile, freehire):
+    broken = row()
+    del broken["title"]
+    freehire[0].extend([broken, broken])
+    assert "could not understand" in find_links(profile)

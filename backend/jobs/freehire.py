@@ -28,6 +28,8 @@ _PAGE_SIZE = 100
 # Far more than a week of jobs for five usual titles.
 _MOST_PAGES = 50
 _REQUESTS_AT_ONCE = 4
+# The source types that lead to the employer's own page.
+_EMPLOYER_PAGES = {"ats", "company"}
 _SITE_NAMES = {"linkedin": "LinkedIn", "smartrecruiters": "SmartRecruiters"}
 
 
@@ -73,21 +75,21 @@ def _search(titles: list[str], wishes: Wishes) -> list[LinkJob]:
             # The employer's own page and newer jobs come last, for the choice below.
             rows.sort(
                 key=lambda row: (
-                    row["source_type"] != "aggregator",
+                    row.get("source_type") in _EMPLOYER_PAGES,
                     str(row.get("posted_at")),
                 )
             )
-            jobs = [_to_link(row, wishes) for row in rows]
+            jobs = _to_links(rows, wishes)
     except ApplyError as exc:
         raise FreehireError(
-            "Could not search freehire.me, so the link-only jobs are from an earlier "
-            "search. Try again later."
+            "Could not search freehire.me, so the link-only jobs weren't updated. "
+            "Try again later."
         ) from exc
     # Its answer changed, or isn't an answer at all.
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise FreehireError(
             "NextLeap could not understand the answer of freehire.me, so the link-only "
-            "jobs are from an earlier search."
+            "jobs weren't updated."
         ) from exc
     suited = [job for job in jobs if job and suits(job, wishes)]
     # A big company can have hundreds of openings with one title. The last one stays.
@@ -123,6 +125,20 @@ def _read(titles: list[str], country: str, pool: ThreadPoolExecutor) -> list[dic
     pages = min(-(-first["meta"]["total"] // _PAGE_SIZE), _MOST_PAGES)
     rest = pool.map(read_page, range(1, pages))
     return [row for page in (first, *rest) for row in page["data"]]
+
+
+def _to_links(rows: list[dict], wishes: Wishes) -> list[LinkJob | None]:
+    """Return the jobs, without the odd one that can't be read."""
+    jobs = []
+    problem = None
+    for row in rows:
+        try:
+            jobs.append(_to_link(row, wishes))
+        except (AttributeError, KeyError, TypeError) as exc:
+            problem = exc
+    if problem and not jobs:
+        raise ValueError("No job could be read.") from problem
+    return jobs
 
 
 def _to_link(row: dict, wishes: Wishes) -> LinkJob | None:

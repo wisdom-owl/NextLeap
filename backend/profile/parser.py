@@ -85,7 +85,14 @@ def map_strings(value: object, change: Callable[[str], str]) -> object:
 
 def appears_in(value: str, text: str) -> bool:
     """Say whether text contains a value, ignoring formatting differences."""
-    return _is_in(value, _normalize(text))
+    return bool(find_all_in([value], text))
+
+
+def find_all_in(values: list[str], text: str) -> list[str]:
+    """Return the values that a text contains, ignoring formatting differences."""
+    # Only once, as this takes far longer than looking for a value.
+    normalized = _normalize(text)
+    return [value for value in values if _is_in(value, normalized)]
 
 
 def _is_in(value: str, normalized_text: str) -> bool:
