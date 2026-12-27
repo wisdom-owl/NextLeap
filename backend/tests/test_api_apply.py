@@ -70,7 +70,7 @@ def test_second_time_asks_nothing(client):
     assert result.json() == {"filled": 1, "problems": [], "error": ""}
     task = client.tasks[0]
     assert task.resume.read_bytes() == b"%PDF"
-    assert task.resume_name == "Asha_Rao_Resume.pdf"
+    assert task.resume_name == "cv.pdf"
     assert task.answers["question_3"] == ["10"]
     assert with_status(read(client), "ask") == []
 
