@@ -108,7 +108,8 @@ def _normalize(text: str) -> str:
     """Drop Markdown and spacing differences that don't change the content."""
     # Keep a link's placeholder next to its label, so both can be found.
     text = re.sub(rf"\]\(({PLACEHOLDER.pattern})\)", r" \1 ", text)
-    text = re.sub(r"</?u>|[*_#\[\]\\`]", "", text.translate(_DASHES_AND_QUOTES))
+    # A # after a letter belongs to a name, such as C#.
+    text = re.sub(r"</?u>|[*_\[\]\\`]|(?<!\w)#", "", text.translate(_DASHES_AND_QUOTES))
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r" (?=[.,;:!?)])|(?<=\() ", "", text)
     return text.strip().casefold()

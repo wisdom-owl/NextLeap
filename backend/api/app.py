@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, StringConstraints, computed_field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.applications.excel import to_excel
@@ -105,8 +105,12 @@ from backend.profile.build import (
 )
 from backend.profile.experience import months_worked
 from backend.profile.extract import ExtractionError
-from backend.profile.roles import merge_roles, suggest_roles
-from backend.profile.schema import Details, Personal, Profile, Search
+from backend.profile.roles import (
+    merge_roles,
+    rate_roles,
+    suggest_roles,
+)
+from backend.profile.schema import Details, Personal, Profile, Role, Search
 
 FRONTEND = Path(__file__).parents[2] / "frontend" / "dist"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
@@ -142,6 +146,12 @@ class ProfileUpdate(BaseModel):
     personal: Personal
     details: Details
     search: Search
+
+
+class RoleTitle(BaseModel):
+    title: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
 
 
 class JobLink(BaseModel):
@@ -273,7 +283,7 @@ def upload_resume(file: Annotated[UploadFile, File()]) -> ResumeResult:
         # A fixed name, because the uploaded one can't be trusted as a path.
         pdf = Path(folder) / "resume.pdf"
         pdf.write_bytes(content)
-        profile, warnings = update_from_pdf(pdf)
+        profile, warnings = update_from_pdf(pdf, file.filename)
     return ResumeResult(profile=_view(profile), warnings=warnings)
 
 
@@ -289,9 +299,19 @@ def update_profile(update: ProfileUpdate) -> ProfileView:
 @app.post("/api/roles/suggest")
 def suggest_profile_roles() -> ProfileView:
     profile = _saved_profile()
-    suggested = suggest_roles(load_markdown())
-    profile.search = merge_roles(profile.search, suggested, profile.resume_updated_at)
+    markdown = load_markdown()
+    suggested = suggest_roles(markdown)
+    search = merge_roles(profile.search, suggested, profile.resume_updated_at)
+    search.roles = rate_roles(markdown, search.roles)
+    profile.search = search
     return _save(profile)
+
+
+@app.post("/api/roles/rate")
+def rate_role(request: RoleTitle) -> Role:
+    """Rate a role the user is adding. It is saved with the rest of the profile."""
+    _saved_profile()
+    return rate_roles(load_markdown(), [Role(title=request.title, added_by="you")])[0]
 
 
 @app.post("/api/applications/read")

@@ -38,6 +38,14 @@ new resume replaces the contact and resume sections, and keeps your details and 
 you add stay, and roles you remove are not suggested again. The suggestions are a starting point,
 so check them before searching.
 
+Each role shows how well your resume matches it: **Strong**, **Good**, **Partial** or **Weak**. The
+AI lists the 8 skills employers usually ask for, without seeing your resume. NextLeap then looks for
+them in your resume, and the AI gets a second look for the ones not found by name. The most important
+skills count most. You see what was found and what wasn't, but it's only a guide: it can miss
+something, can differ by a level from one time to the next, and doesn't change which jobs you see.
+A role you add yourself is rated too, and gets similar titles. Adding a role uses 2 AI requests, and
+**Suggest roles** 3 or more.
+
 ### Find jobs
 
 Open **Jobs** and choose **Find jobs**. NextLeap reads the public job lists of the companies it

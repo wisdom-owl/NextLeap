@@ -261,6 +261,18 @@ dl {
   justify-content: space-between;
 }
 
+.match {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+
+.match.strong,
+.match.good {
+  color: var(--accent);
+}
+
 .role-title > button {
   flex: none;
 }

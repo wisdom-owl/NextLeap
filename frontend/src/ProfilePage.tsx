@@ -4,7 +4,9 @@ import {
   type Editable,
   getProfile,
   type Profile,
+  rateRole,
   saveProfile,
+  type Role,
   type Search,
   suggestRoles,
   uploadResume,
@@ -13,13 +15,13 @@ import { ContactForm } from "./components/ContactForm";
 import { DetailsForm } from "./components/DetailsForm";
 import { ResumeUpload } from "./components/ResumeUpload";
 import { ResumeView } from "./components/ResumeView";
-import { RolesForm } from "./components/RolesForm";
+import { isSameTitle, RolesForm } from "./components/RolesForm";
 
 const REPLACE_QUESTION =
   "Replace your contact information and resume sections with this resume? " +
   "Your details and roles are kept.";
 
-type Action = "uploading" | "suggesting" | "saving";
+type Action = "uploading" | "suggesting" | "rating" | "saving";
 
 export function ProfilePage() {
   const [loading, setLoading] = useState(true);
@@ -92,6 +94,36 @@ export function ProfilePage() {
     });
   }
 
+  /** Add the role at once, so that it stays if the rating fails. */
+  function addRole(title: string) {
+    if (!draft) return;
+    const { roles, removed, ...rest } = draft.search;
+    const others = removed.filter((other) => !isSameTitle(other, title));
+    const added: Role = {
+      title,
+      similar_titles: [],
+      evidence: [],
+      added_by: "you",
+      rating: null,
+    };
+    const show = (role: Role) =>
+      edit({ search: { ...rest, roles: [...roles, role], removed: others } });
+    show(added);
+    void run("rating", async () => {
+      const rated = await rateRole(title);
+      const taken = [
+        ...others,
+        ...roles.flatMap((role) => [role.title, ...role.similar_titles]),
+      ];
+      show({
+        ...rated,
+        similar_titles: rated.similar_titles.filter(
+          (similar) => !taken.some((other) => isSameTitle(other, similar)),
+        ),
+      });
+    });
+  }
+
   function save(event: FormEvent) {
     event.preventDefault();
     if (!draft) return;
@@ -125,7 +157,7 @@ export function ProfilePage() {
           <p>Loading your profile…</p>
         ) : (
           <ResumeUpload
-            hasProfile={profile !== null}
+            profile={profile}
             busy={busy !== null}
             uploading={busy === "uploading"}
             onUpload={upload}
@@ -160,7 +192,9 @@ export function ProfilePage() {
                   outdated={isOutdated(draft.search, profile)}
                   unsaved={unsaved}
                   suggesting={busy === "suggesting"}
+                  rating={busy === "rating"}
                   onChange={(search) => edit({ search })}
+                  onAdd={addRole}
                   onSuggest={suggest}
                 />
               </fieldset>

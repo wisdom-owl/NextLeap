@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
-import type { Role, Search } from "../api";
+import type { Rating, Role, Search } from "../api";
 
 interface Props {
   value: Search;
@@ -7,7 +7,9 @@ interface Props {
   outdated: boolean;
   unsaved: boolean;
   suggesting: boolean;
+  rating: boolean;
   onChange: (value: Search) => void;
+  onAdd: (title: string) => void;
   onSuggest: () => void;
 }
 
@@ -17,23 +19,18 @@ export function RolesForm({
   outdated,
   unsaved,
   suggesting,
+  rating,
   onChange,
+  onAdd,
   onSuggest,
 }: Props) {
   const [newTitle, setNewTitle] = useState("");
   const title = newTitle.trim();
-  const exists = value.roles.some((role) => isSame(role.title, title));
+  const exists = value.roles.some((role) => isSameTitle(role.title, title));
 
   function add() {
     if (!title || exists) return;
-    onChange({
-      ...value,
-      roles: [
-        ...value.roles,
-        { title, similar_titles: [], evidence: [], added_by: "you" },
-      ],
-      removed: value.removed.filter((removed) => !isSame(removed, title)),
-    });
+    onAdd(title);
     setNewTitle("");
   }
 
@@ -64,6 +61,15 @@ export function RolesForm({
       {value.roles.length === 0 && (
         <p>No roles yet. Get suggestions from your resume, or add your own.</p>
       )}
+      {value.roles.some((role) => role.rating) && (
+        <p className="meta">
+          The match compares your resume with the skills these jobs usually ask for,
+          according to the AI. It is a guide: it doesn't change which jobs you see.
+        </p>
+      )}
+      {!rating && value.roles.some((role) => !role.rating) && (
+        <p className="meta">Choose Suggest roles to rate the roles without a match.</p>
+      )}
       <ul className="roles">
         {value.roles.map((role) => (
           <li key={role.title}>
@@ -79,6 +85,7 @@ export function RolesForm({
               </button>
             </div>
             {role.added_by === "you" && <p className="meta">Added by you</p>}
+            {role.rating && <Match rating={role.rating} />}
             {role.similar_titles.length > 0 && (
               <p>Also searches for {role.similar_titles.join(", ")}</p>
             )}
@@ -117,7 +124,7 @@ export function RolesForm({
           disabled={!title || exists}
           onClick={add}
         >
-          Add
+          {rating ? "Rating…" : "Add"}
         </button>
         <button type="button" disabled={unsaved} onClick={onSuggest}>
           {suggesting ? "Suggesting…" : "Suggest roles"}
@@ -126,6 +133,20 @@ export function RolesForm({
       {exists && title && <small>{title} is already in the list.</small>}
       {unsaved && <small>Save your changes before getting suggestions.</small>}
     </section>
+  );
+}
+
+function Match({ rating }: { rating: Rating }) {
+  return (
+    <>
+      <p>
+        <strong className={`match ${rating.level.toLowerCase()}`}>
+          {rating.level} match
+        </strong>
+      </p>
+      {rating.has.length > 0 && <p>In your resume: {rating.has.join(", ")}</p>}
+      {rating.missing.length > 0 && <p>Not found: {rating.missing.join(", ")}</p>}
+    </>
   );
 }
 
@@ -145,6 +166,6 @@ function plural(count: number, unit: string): string {
   return count === 0 ? "" : `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
-function isSame(a: string, b: string): boolean {
+export function isSameTitle(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }

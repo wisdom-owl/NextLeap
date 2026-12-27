@@ -6,7 +6,7 @@ from backend.llm.client import LLMError
 from backend.profile import build
 from backend.profile.build import PROFILE_PATH
 from backend.profile.extract import extract_pdf
-from backend.profile.schema import Role
+from backend.profile.schema import Rating, Role
 
 
 @pytest.fixture
@@ -35,6 +35,7 @@ def test_upload_saves_profile_and_returns_warnings(client, parsed):
     result = upload(client).json()
     assert result["warnings"] == ["Not in the resume: Rust"]
     assert result["profile"]["personal"]["name"] == "Asha Rao"
+    assert result["profile"]["resume_name"] == "cv.pdf"
     assert client.get("/api/profile").json() == result["profile"]
 
 
@@ -100,6 +101,22 @@ def test_update_cannot_forget_the_roles(client):
     assert client.put("/api/profile", json=profile).status_code == 422
 
 
+def fake_rate(text, roles):
+    rating = Rating(level="Good", has=["Python"], missing=["Rust"])
+    return [role.model_copy(update={"rating": rating}) for role in roles]
+
+
+def test_rates_a_role_without_saving_it(client, monkeypatch):
+    monkeypatch.setattr(api, "rate_roles", fake_rate)
+    assert client.post("/api/roles/rate", json={"title": "Cook"}).status_code == 404
+    profile = upload(client).json()["profile"]
+    rated = client.post("/api/roles/rate", json={"title": " Cook "}).json()
+    assert (rated["title"], rated["added_by"]) == ("Cook", "you")
+    assert rated["rating"]["missing"] == ["Rust"]
+    assert client.get("/api/profile").json() == profile
+    assert client.post("/api/roles/rate", json={"title": " "}).status_code == 422
+
+
 def test_suggest_saves_roles_for_this_resume(client, monkeypatch, markdown):
     profile = upload(client).json()["profile"]
     seen = []
@@ -109,9 +126,11 @@ def test_suggest_saves_roles_for_this_resume(client, monkeypatch, markdown):
         return [Role(title="Engineer", evidence=["Python"], added_by="resume")]
 
     monkeypatch.setattr(api, "suggest_roles", fake_suggest)
+    monkeypatch.setattr(api, "rate_roles", fake_rate)
     result = client.post("/api/roles/suggest").json()
     assert seen == [markdown]
     assert result["search"]["roles"][0]["title"] == "Engineer"
+    assert result["search"]["roles"][0]["rating"]["level"] == "Good"
     assert result["search"]["suggested_from"] == profile["resume_updated_at"]
     assert client.get("/api/profile").json() == result
     # A new resume makes the suggestions out of date, but keeps them.

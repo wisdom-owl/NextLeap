@@ -32,12 +32,16 @@ class ProfileError(Exception):
     """The saved profile could not be used. The message is safe to show."""
 
 
-def update_from_pdf(pdf: Path) -> tuple[Profile, list[str]]:
-    """Build and save the profile for a resume, keeping what the user entered."""
+def update_from_pdf(pdf: Path, name: str | None = None) -> tuple[Profile, list[str]]:
+    """Build and save the profile for a resume, keeping what the user entered.
+
+    `name` is what the user calls the file, if the path has another name.
+    """
     saved = load_profile(PROFILE_PATH)
     markdown = extract_pdf(pdf)
     content = pdf.read_bytes()
     profile, warnings = build_profile(markdown, saved)
+    profile.resume_name = name or pdf.name
     save_profile(profile, PROFILE_PATH)
     MARKDOWN_PATH.write_text(markdown, encoding="utf-8")
     RESUME_PATH.write_bytes(content)

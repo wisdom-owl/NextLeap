@@ -49,11 +49,20 @@ export interface Resume {
   }[];
 }
 
+/** How much of what a role usually asks for is in the resume. */
+export interface Rating {
+  level: "Strong" | "Good" | "Partial" | "Weak";
+  has: string[];
+  missing: string[];
+}
+
 export interface Role {
   title: string;
   similar_titles: string[];
   evidence: string[];
   added_by: "resume" | "you";
+  /** Null until the AI has looked at it. */
+  rating: Rating | null;
 }
 
 export interface Search {
@@ -72,6 +81,8 @@ export interface Editable {
 export interface Profile extends Editable {
   resume: Resume;
   resume_updated_at: string | null;
+  /** The uploaded file's name. Null if it was uploaded before names were kept. */
+  resume_name: string | null;
   /** Worked out from the job dates. Null if a date can't be read. */
   experience_months: number | null;
   updated_at: string;
@@ -91,6 +102,11 @@ export function uploadResume(
 
 export function suggestRoles(): Promise<Profile> {
   return request("/api/roles/suggest", { method: "POST" });
+}
+
+/** Rate a role and find similar titles, without saving it. */
+export function rateRole(title: string): Promise<Role> {
+  return request("/api/roles/rate", json("POST", { title }));
 }
 
 export function saveProfile({ personal, details, search }: Editable): Promise<Profile> {

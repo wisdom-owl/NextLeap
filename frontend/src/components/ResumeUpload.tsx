@@ -1,13 +1,15 @@
 import { type FormEvent, useState } from "react";
+import type { Profile } from "../api";
+import { showMoment } from "../dates";
 
 interface Props {
-  hasProfile: boolean;
+  profile: Profile | null;
   busy: boolean;
   uploading: boolean;
   onUpload: (file: File) => void;
 }
 
-export function ResumeUpload({ hasProfile, busy, uploading, onUpload }: Props) {
+export function ResumeUpload({ profile, busy, uploading, onUpload }: Props) {
   const [file, setFile] = useState<File | null>(null);
 
   function submit(event: FormEvent) {
@@ -17,7 +19,13 @@ export function ResumeUpload({ hasProfile, busy, uploading, onUpload }: Props) {
 
   return (
     <section>
-      <h2>{hasProfile ? "Update your resume" : "Add your resume"}</h2>
+      <h2>{profile ? "Update your resume" : "Add your resume"}</h2>
+      {profile?.resume_updated_at && (
+        <p className="meta">
+          Current resume: {profile.resume_name && <strong>{profile.resume_name}</strong>}
+          {profile.resume_name && ", "}uploaded {showMoment(profile.resume_updated_at)}
+        </p>
+      )}
       <form className="upload" onSubmit={submit}>
         <div className="field">
           <label htmlFor="resume-file">Resume (PDF, up to 5 MB)</label>

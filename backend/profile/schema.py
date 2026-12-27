@@ -80,11 +80,21 @@ class Details(BaseModel):
     preferred_locations: list[str] = []
 
 
+class Rating(BaseModel):
+    """How much of what a role usually asks for is in the resume."""
+
+    level: Literal["Strong", "Good", "Partial", "Weak"]
+    has: list[str]
+    missing: list[str]
+
+
 class Role(BaseModel):
     title: Annotated[str, Field(min_length=1)]
     similar_titles: list[str] = []
     evidence: list[str] = []
     added_by: Literal["resume", "you"]
+    # None until the AI has looked at it.
+    rating: Rating | None = None
 
 
 class Search(BaseModel):
@@ -103,4 +113,6 @@ class Profile(BaseModel):
     details: Details
     search: Search = Search()
     resume_updated_at: datetime | None = None
+    # As the user named the file. Only to show, never used as a path.
+    resume_name: str | None = None
     updated_at: datetime

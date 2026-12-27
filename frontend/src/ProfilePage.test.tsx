@@ -44,12 +44,14 @@ const PROFILE: Profile = {
         similar_titles: ["Frontend Developer"],
         evidence: ["Built a hiking map."],
         added_by: "resume",
+        rating: { level: "Good", has: ["JavaScript"], missing: ["CSS", "Testing"] },
       },
     ],
     removed: [],
     suggested_from: "2026-01-01T00:00:00Z",
   },
   resume_updated_at: "2026-01-01T00:00:00Z",
+  resume_name: "asha-cv.pdf",
   experience_months: 29,
   updated_at: "2026-01-01T00:00:00Z",
 };
@@ -166,6 +168,24 @@ test("a new resume keeps details that are not saved yet", async () => {
   expect(field("Notice period").value).toBe("60");
 });
 
+test("shows which resume is used and when it was uploaded", async () => {
+  await openPage({ ...PROFILE, resume_updated_at: "2026-03-01T14:05:00" });
+  const line = screen.getByText(/^Current resume/);
+  expect(line.textContent).toBe(
+    "Current resume: asha-cv.pdf, uploaded 1 Mar 2026, 14:05",
+  );
+});
+
+test("shows only the date of a resume whose name wasn't kept", async () => {
+  await openPage({
+    ...PROFILE,
+    resume_name: null,
+    resume_updated_at: "2026-03-01T14:05:00",
+  });
+  const line = screen.getByText(/^Current resume/);
+  expect(line.textContent).toBe("Current resume: uploaded 1 Mar 2026, 14:05");
+});
+
 test("declining to replace the resume uploads nothing", async () => {
   await openPage();
   vi.mocked(confirm).mockReturnValueOnce(false);
@@ -195,6 +215,9 @@ test("shows roles with the reasons and experience", async () => {
   screen.getByText("About 2 years 5 months of experience.");
   screen.getByText("Also searches for Frontend Developer");
   screen.getByText("Built a hiking map.");
+  screen.getByText("Good match");
+  screen.getByText("In your resume: JavaScript");
+  screen.getByText("Not found: CSS, Testing");
   expect(screen.queryByText(/earlier resume/)).toBeNull();
 });
 
@@ -202,25 +225,44 @@ test("adds and removes roles", async () => {
   await openPage();
   await userEvent.click(screen.getByRole("button", { name: "Remove Web Developer" }));
   screen.getByText(/Won't be suggested again: Web Developer/);
+  const rated = {
+    title: "Data Engineer",
+    similar_titles: ["ETL Developer", "web developer"],
+    evidence: [],
+    added_by: "you",
+    rating: { level: "Weak", has: [], missing: ["SQL"] },
+  };
+  reply(rated);
   await userEvent.type(field("Add a role"), "Data Engineer{enter}");
+  await screen.findByText("Weak match");
+  expect(sentBody()).toEqual({ title: "Data Engineer" });
   await userEvent.type(field("Add a role"), "data engineer");
   screen.getByText("data engineer is already in the list.");
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 
   reply(PROFILE);
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByText("Saved.");
   expect(sentBody().search).toEqual({
     ...PROFILE.search,
-    roles: [
-      { title: "Data Engineer", similar_titles: [], evidence: [], added_by: "you" },
-    ],
+    // A title the user removed doesn't come back as a similar one.
+    roles: [{ ...rated, similar_titles: ["ETL Developer"] }],
     removed: ["Web Developer"],
   });
 });
 
+test("a role stays when it can't be rated", async () => {
+  await openPage();
+  reply({ detail: "Groq's free limit is reached." }, 502);
+  await userEvent.type(field("Add a role"), "Data Engineer{enter}");
+  expect((await screen.findByRole("alert")).textContent).toContain("free limit");
+  screen.getByRole("heading", { name: "Data Engineer" });
+  screen.getByText("Choose Suggest roles to rate the roles without a match.");
+});
+
 test("adding a removed role brings it back", async () => {
   await openPage({ ...PROFILE, search: { ...PROFILE.search, removed: ["Tester"] } });
+  reply({ detail: "No rating." }, 502);
   await userEvent.type(field("Add a role"), "tester");
   await userEvent.click(screen.getByRole("button", { name: "Add" }));
   screen.getByRole("heading", { name: "tester" });
